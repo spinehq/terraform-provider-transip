@@ -42,8 +42,16 @@ type fakeAPI struct {
 	nextID     int
 	dns        map[string][]domain.DNSEntry
 	sshKeys    map[int64]map[string]any
-	nextKeyID  int64
-	calls      []string
+	// domains holds domain objects as JSON maps. domainPending counts GETs
+	// a just-registered domain still returns 404 for. taken lists names
+	// registered elsewhere.
+	domains         map[string]map[string]any
+	domainPending   map[string]int
+	registered      []string
+	domainCancelled map[string]string
+	taken           map[string]bool
+	nextKeyID       int64
+	calls           []string
 	// failNext makes the next N write calls fail with this error message
 	// and HTTP status, to exercise retries.
 	failNext       int
@@ -56,7 +64,8 @@ func newFakeAPI(t *testing.T, vpsNames ...string) *fakeAPI {
 	t.Helper()
 	f := &fakeAPI{
 		t: t, vpss: map[string]bool{}, firewalls: map[string]vps.Firewall{},
-		servers: map[string]*vps.Vps{}, dns: map[string][]domain.DNSEntry{}, sshKeys: map[int64]map[string]any{}, nextKeyID: 100, pending: map[string]int{}, cancelled: map[string]string{},
+		servers: map[string]*vps.Vps{}, dns: map[string][]domain.DNSEntry{}, sshKeys: map[int64]map[string]any{}, domains: map[string]map[string]any{}, domainPending: map[string]int{},
+		domainCancelled: map[string]string{}, taken: map[string]bool{}, nextKeyID: 100, pending: map[string]int{}, cancelled: map[string]string{},
 		products: []string{"vps-bladevps-x1", "vps-bladevps-x2", "vps-bladevps-x4"},
 		upgrades: map[string][]string{
 			"vps-bladevps-x1": {"vps-bladevps-x2", "vps-bladevps-x4"},
@@ -126,7 +135,7 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if f.serveVps(w, r, parts) || f.serveDNS(w, r, parts) || f.serveSSHKeys(w, r, parts) {
+	if f.serveVps(w, r, parts) || f.serveDNS(w, r, parts) || f.serveSSHKeys(w, r, parts) || f.serveDomains(w, r, parts) {
 		return
 	}
 	switch {
@@ -384,6 +393,95 @@ func (f *fakeAPI) serveSSHKeys(w http.ResponseWriter, r *http.Request, parts []s
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodDelete:
 		delete(f.sshKeys, id)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+	return true
+}
+
+// addDomain puts an existing domain in the fake account.
+func (f *fakeAPI) addDomain(name string, tags ...string) {
+	if tags == nil {
+		tags = []string{}
+	}
+	f.domains[name] = map[string]any{
+		"name": name, "tags": tags, "authCode": "AUTH-" + name, "isTransferLocked": false, "isWhitelabel": false,
+		"isDnsOnly": false, "registrationDate": "2026-12-15", "renewalDate": "2027-12-15", "status": "registered",
+	}
+}
+
+// serveDomains handles /domain-availability/{name}, POST /domains and
+// /domains/{name}.
+func (f *fakeAPI) serveDomains(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	switch {
+	case len(parts) == 2 && parts[0] == "domain-availability":
+		name, status := parts[1], "free"
+		switch {
+		case f.domains[name] != nil:
+			status = "inyouraccount"
+		case f.taken[name]:
+			status = "notfree"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"availability": map[string]any{"domainName": name, "status": status, "actions": []string{}}})
+		return true
+	case len(parts) == 1 && parts[0] == "domains" && r.Method == http.MethodPost:
+		var body struct {
+			DomainName string `json:"domainName"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return true
+		}
+		if f.domains[body.DomainName] != nil || f.taken[body.DomainName] {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "domain not available"})
+			return true
+		}
+		f.registered = append(f.registered, body.DomainName)
+		f.addDomain(body.DomainName)
+		f.domainPending[body.DomainName] = f.pollsToRun
+		w.WriteHeader(http.StatusCreated)
+		return true
+	case len(parts) == 2 && parts[0] == "domains":
+	default:
+		return false
+	}
+
+	name := parts[1]
+	d := f.domains[name]
+	if d == nil || (r.Method == http.MethodGet && f.domainPending[name] > 0) {
+		if d != nil {
+			f.domainPending[name]--
+		}
+		notFound(w, "Domain '"+name+"'")
+		return true
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"domain": d})
+	case http.MethodPut:
+		var body struct {
+			Domain struct {
+				Tags             []string `json:"tags"`
+				IsTransferLocked bool     `json:"isTransferLocked"`
+			} `json:"domain"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Domain.Tags == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tags must be a list"})
+			return true
+		}
+		d["tags"], d["isTransferLocked"] = body.Domain.Tags, body.Domain.IsTransferLocked
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodDelete:
+		var body struct {
+			EndTime string `json:"endTime"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return true
+		}
+		f.domainCancelled[name] = body.EndTime
+		d["cancellationStatus"] = "cancelled"
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)

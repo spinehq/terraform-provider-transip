@@ -95,9 +95,7 @@ func (r *DNSRecordResource) Schema(ctx context.Context, _ resource.SchemaRequest
 					// Entries belong to a domain's zone; the API cannot move them to another domain.
 					stringplanmodifier.RequiresReplace(),
 				},
-				Validators: []validator.String{stringvalidator.RegexMatches(
-					regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`),
-					"must be a lower-case domain name without a trailing dot")},
+				Validators: []validator.String{domainNameValidator()},
 			},
 			"name": schema.StringAttribute{
 				MarkdownDescription: "The entry name relative to the domain, for example `www`, or `@` for the domain itself. " +
@@ -380,4 +378,12 @@ func (r *DNSRecordResource) ImportState(ctx context.Context, req resource.Import
 
 func dnsRecordID(domainName, typ, name string) string {
 	return domainName + "/" + typ + "/" + name
+}
+
+// domainNameValidator accepts lower-case domain names without a trailing
+// dot, the form TransIP returns, so state never differs from config by case.
+func domainNameValidator() validator.String {
+	return stringvalidator.RegexMatches(
+		regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`),
+		"must be a lower-case domain name without a trailing dot")
 }
