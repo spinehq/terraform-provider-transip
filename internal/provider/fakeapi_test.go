@@ -41,6 +41,8 @@ type fakeAPI struct {
 	cancelled  map[string]string
 	nextID     int
 	dns        map[string][]domain.DNSEntry
+	sshKeys    map[int64]map[string]any
+	nextKeyID  int64
 	calls      []string
 	// failNext makes the next N write calls fail with this error message
 	// and HTTP status, to exercise retries.
@@ -54,7 +56,7 @@ func newFakeAPI(t *testing.T, vpsNames ...string) *fakeAPI {
 	t.Helper()
 	f := &fakeAPI{
 		t: t, vpss: map[string]bool{}, firewalls: map[string]vps.Firewall{},
-		servers: map[string]*vps.Vps{}, dns: map[string][]domain.DNSEntry{}, pending: map[string]int{}, cancelled: map[string]string{},
+		servers: map[string]*vps.Vps{}, dns: map[string][]domain.DNSEntry{}, sshKeys: map[int64]map[string]any{}, nextKeyID: 100, pending: map[string]int{}, cancelled: map[string]string{},
 		products: []string{"vps-bladevps-x1", "vps-bladevps-x2", "vps-bladevps-x4"},
 		upgrades: map[string][]string{
 			"vps-bladevps-x1": {"vps-bladevps-x2", "vps-bladevps-x4"},
@@ -124,7 +126,7 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if f.serveVps(w, r, parts) || f.serveDNS(w, r, parts) {
+	if f.serveVps(w, r, parts) || f.serveDNS(w, r, parts) || f.serveSSHKeys(w, r, parts) {
 		return
 	}
 	switch {
@@ -315,6 +317,73 @@ func (f *fakeAPI) serveDNS(w http.ResponseWriter, r *http.Request, parts []strin
 			return true
 		}
 		f.dns[name] = slices.Delete(slices.Clone(entries), i, i+1)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+	return true
+}
+
+// serveSSHKeys handles /ssh-keys and /ssh-keys/{id}. Like the real API, it
+// stores the key as sent and returns no ID from POST.
+func (f *fakeAPI) serveSSHKeys(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	if parts[0] != "ssh-keys" || len(parts) > 2 {
+		return false
+	}
+	if len(parts) == 1 {
+		switch r.Method {
+		case http.MethodGet:
+			ids := make([]int64, 0, len(f.sshKeys))
+			for id := range f.sshKeys {
+				ids = append(ids, id)
+			}
+			slices.Sort(ids)
+			all := make([]map[string]any, 0, len(ids))
+			for _, id := range ids {
+				all = append(all, f.sshKeys[id])
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"sshKeys": all})
+		case http.MethodPost:
+			var body struct {
+				SSHKey      string `json:"sshKey"`
+				Description string `json:"description"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SSHKey == "" {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid ssh key"})
+				return true
+			}
+			f.nextKeyID++
+			f.sshKeys[f.nextKeyID] = map[string]any{
+				"id": f.nextKeyID, "key": body.SSHKey, "description": body.Description,
+				"creationDate": "2026-12-15 12:00:00", "fingerprint": "bb:22:43:69:2b:0d:3e:16:58:91:27:8a:62:29:97:d1",
+			}
+			w.WriteHeader(http.StatusCreated)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+		return true
+	}
+	id, err := strconv.ParseInt(parts[1], 10, 64)
+	k, ok := f.sshKeys[id]
+	if err != nil || !ok {
+		notFound(w, "SSH key")
+		return true
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"sshKey": k})
+	case http.MethodPut:
+		var body struct {
+			Description string `json:"description"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return true
+		}
+		k["description"] = body.Description
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodDelete:
+		delete(f.sshKeys, id)
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
