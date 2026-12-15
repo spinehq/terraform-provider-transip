@@ -7,7 +7,8 @@ resource "transip_domain" "example" {
   is_transfer_locked = true
 }
 
-# A domain you want Terraform to cancel at the end of its contract term
+# Also registers (billable): replace the placeholder name. Terraform cancels
+# this domain at the end of its contract term
 # when the resource is destroyed.
 resource "transip_domain" "campaign" {
   name              = "my-campaign-domain.nl"
