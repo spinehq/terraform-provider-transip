@@ -6,8 +6,8 @@ and the official [gotransip](https://github.com/transip/gotransip) SDK.
 
 Registry address: [`spinehq/transip`](https://registry.terraform.io/providers/spinehq/transip).
 
-> **Status:** early development. The planned first release (`v0.1.0`) will ship
-> provider configuration and the `transip_vps` data source. Resources follow in `v0.2.x`.
+> **Status:** early development. `v0.1.0` ships provider configuration and the
+> `transip_vps` data source. Resources follow in `v0.2.x`.
 
 ## Why another TransIP provider?
 
