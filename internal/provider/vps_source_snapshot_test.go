@@ -73,6 +73,14 @@ func TestVps_sourceSnapshotRestores(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction(vpsAddr, plancheck.ResourceActionNoop),
 				}},
+				Check: func(*terraform.State) error {
+					api.mu.Lock()
+					defer api.mu.Unlock()
+					if len(api.restores) != 1 {
+						return fmt.Errorf("restores = %v, want exactly one", api.restores)
+					}
+					return nil
+				},
 			},
 			{
 				// Pointing at a newer snapshot needs a new VPS, like any install argument.
@@ -137,6 +145,8 @@ import {
   id = "spinehq-web"
 }
 `,
+			// Update, not replace: the import fills in allow_replace, timeouts and
+			// the install-only arguments, source_snapshot among them, in place.
 			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 				plancheck.ExpectResourceAction(vpsAddr, plancheck.ResourceActionUpdate),
 			}},
@@ -149,5 +159,58 @@ import {
 				return nil
 			},
 		}},
+	})
+}
+
+func TestVps_sourceSnapshotRestoreFailureTaints(t *testing.T) {
+	fastVpsPolling(t)
+	fastSnapshotPolling(t)
+	api := newGoldenFakeAPI(t)
+	api.restoreFails = true
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
+		Steps: []resource.TestStep{
+			{
+				Config:      goldenVpsConfig("windows-2025", "snap-gold", ""),
+				ExpectError: regexp.MustCompile(`Unable to restore the source snapshot`),
+			},
+			{
+				// The ordered VPS is in state and tainted, so the next plan
+				// replaces it.
+				Config:   goldenVpsConfig("windows-2025", "snap-gold", ""),
+				PlanOnly: true, ExpectNonEmptyPlan: true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(vpsAddr, plancheck.ResourceActionReplace),
+				}},
+			},
+		},
+	})
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if want := []string{"golden/snap-gold->spinehq-vps1"}; !slices.Equal(api.restores, want) {
+		t.Fatalf("restores = %v, want one attempt %v", api.restores, want)
+	}
+}
+
+func TestVps_addingSourceSnapshotLaterNeedsReplace(t *testing.T) {
+	fastVpsPolling(t)
+	api := newGoldenFakeAPI(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
+		Steps: []resource.TestStep{
+			{Config: firewallProvider + `
+resource "transip_vps" "test" {
+  product_name     = "vps-bladevps-x1"
+  operating_system = "windows-2025"
+}
+`},
+			{
+				Config:      goldenVpsConfig("windows-2025", "snap-gold", ""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Changing source_snapshot of VPS.*allow_replace`),
+			},
+		},
 	})
 }

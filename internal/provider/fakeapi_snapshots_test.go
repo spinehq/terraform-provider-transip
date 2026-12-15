@@ -16,9 +16,10 @@ import (
 // the next GET after that drops it.
 type fakeSnapshot struct {
 	vps.Snapshot
-	pending  int
-	removing bool
-	startVps bool
+	pending   int
+	reverting int
+	removing  bool
+	startVps  bool
 }
 
 //nolint:unparam // one source VPS is enough for these tests.
@@ -53,6 +54,11 @@ func (f *fakeAPI) view(vpsName string, s *fakeSnapshot) bool {
 		}
 		f.snapshots[vpsName] = list
 		return false
+	}
+	if s.reverting > 0 {
+		s.reverting--
+		s.Status = "reverting"
+		return true
 	}
 	if s.pending > 0 {
 		s.pending--
@@ -129,6 +135,11 @@ func (f *fakeAPI) serveSnapshots(w http.ResponseWriter, r *http.Request, parts [
 				return true
 			}
 			f.restores = append(f.restores, vpsName+"/"+snap.Name+"->"+body.DestinationVpsName)
+			if f.restoreFails {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "restore failed"})
+				return true
+			}
+			snap.reverting = f.pollsToRun
 			dest.OperatingSystem = snap.OperatingSystem
 			f.pending[body.DestinationVpsName] = f.pollsToRun
 			w.WriteHeader(http.StatusNoContent)

@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Orders and manages a TransIP VPS.
   description, tags and is_customer_locked change in place. A larger product_name upgrades the VPS in place; upgrades are billable and one-way, and a downgrade or any product that TransIP does not offer as an upgrade fails at plan time. Changing the operating system, availability zone or install settings needs a new VPS (new order, all data lost) and fails at plan time unless allow_replace = true.
-  After an import, TransIP does not report the install-only arguments (install_flavour, install_text, hostname, username, ssh_keys). Setting them then is recorded in state only: it neither reconfigures the VPS nor replaces it.
+  After an import, TransIP does not report the install-only arguments (install_flavour, install_text, hostname, username, ssh_keys, source_snapshot). Setting them on an imported VPS is recorded in state only: it neither reconfigures the VPS nor replaces it. On a VPS this provider created, setting one that was unset needs a new VPS like any other install change.
   Creating this resource orders a VPS and destroying it cancels the VPS. Both are billable actions.
 ---
 
@@ -15,7 +15,7 @@ Orders and manages a TransIP VPS.
 
 `description`, `tags` and `is_customer_locked` change in place. A larger `product_name` upgrades the VPS in place; upgrades are billable and one-way, and a downgrade or any product that TransIP does not offer as an upgrade fails at plan time. Changing the operating system, availability zone or install settings needs a new VPS (new order, all data lost) and fails at plan time unless `allow_replace = true`.
 
-After an import, TransIP does not report the install-only arguments (`install_flavour`, `install_text`, `hostname`, `username`, `ssh_keys`). Setting them then is recorded in state only: it neither reconfigures the VPS nor replaces it.
+After an import, TransIP does not report the install-only arguments (`install_flavour`, `install_text`, `hostname`, `username`, `ssh_keys`, `source_snapshot`). Setting them on an imported VPS is recorded in state only: it neither reconfigures the VPS nor replaces it. On a VPS this provider created, setting one that was unset needs a new VPS like any other install change.
 
 Creating this resource orders a VPS and destroying it cancels the VPS. Both are billable actions.
 
@@ -43,12 +43,19 @@ resource "transip_vps" "web" {
 }
 
 # A Windows VPS built from a sysprepped golden snapshot of another VPS.
-# The snapshot's operating system must match operating_system, and install
+# The snapshot's operating system must match operating_system, install
 # arguments (install_flavour, hostname, ssh_keys, ...) cannot be combined
-# with source_snapshot. The data source lists snapshots oldest first, so reverse() picks the newest.
+# with source_snapshot, and the product needs at least the disk size of the
+# golden VPS.
 data "transip_vps_snapshots" "golden" {
   vps_name    = "spinehq-golden"
   description = "windows-golden"
+}
+
+locals {
+  active_golden = [for s in data.transip_vps_snapshots.golden.snapshots : s.name if s.status == "active"]
+  # The list is oldest first, so the last entry is the newest.
+  golden_snapshot = length(local.active_golden) > 0 ? local.active_golden[length(local.active_golden) - 1] : null
 }
 
 resource "transip_vps" "app" {
@@ -57,8 +64,15 @@ resource "transip_vps" "app" {
   description      = "app-1"
 
   source_snapshot = {
-    vps_name      = "spinehq-golden"
-    snapshot_name = reverse([for s in data.transip_vps_snapshots.golden.snapshots : s.name if s.status == "active"])[0]
+    vps_name      = data.transip_vps_snapshots.golden.vps_name
+    snapshot_name = local.golden_snapshot
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.golden_snapshot != null
+      error_message = "VPS spinehq-golden has no active snapshot described \"windows-golden\"."
+    }
   }
 
   timeouts {
@@ -85,7 +99,7 @@ resource "transip_vps" "app" {
 - `install_flavour` (String) How the operating system is installed: `installer`, `preinstallable` or `cloudinit`. Defaults to the operating system's default. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`.
 - `install_text` (String, Sensitive) Unattended install instructions (preseed, kickstart or cloud-init), as plain text. The provider base64-encodes it. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`.
 - `is_customer_locked` (Boolean) Lock the VPS against changes from the control panel and API. Changes in place. When an apply both upgrades and unlocks the VPS, it unlocks first. Defaults to `false`.
-- `source_snapshot` (Attributes) Build the VPS from a snapshot of another VPS, for example a sysprepped Windows golden image (see `transip_vps_snapshot`). The VPS is ordered with `operating_system`, which must match the snapshot's operating system, then the snapshot is restored onto it before the VPS counts as created, so a `transip_vps_firewall` on it is applied after the restore. The snapshot must be `active`. `install_flavour`, `install_text`, `hostname`, `username` and `ssh_keys` cannot be combined with it, because the snapshot replaces the install. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`. (see [below for nested schema](#nestedatt--source_snapshot))
+- `source_snapshot` (Attributes) Build the VPS from a snapshot of another VPS, for example a sysprepped Windows golden image (see `transip_vps_snapshot`). The VPS is ordered with `operating_system`, which must match the snapshot's operating system, then the snapshot is restored onto it before the VPS counts as created, so a `transip_vps_firewall` on it is applied after the restore. The snapshot must be `active`. TransIP restores a snapshot only onto a VPS with at least the disk size of the snapshot's VPS, so order the same product or a larger one: the provider does not check this yet, and a failed restore happens after the order. `install_flavour`, `install_text`, `hostname`, `username` and `ssh_keys` cannot be combined with it, because the snapshot replaces the install. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`. (see [below for nested schema](#nestedatt--source_snapshot))
 - `ssh_keys` (List of String) Public SSH keys for the `cloudinit` user. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`.
 - `tags` (Set of String) Custom tags. Changes in place.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))

@@ -20,10 +20,12 @@ import (
 	"github.com/spinehq/terraform-provider-transip/internal/wait"
 )
 
-// restoreSettlePolls is how many consecutive "running, unlocked" polls after
-// the restore request count as finished when the VPS was never seen busy.
-// TransIP can take a moment to lock the VPS after accepting the request.
-const restoreSettlePolls = 4
+// restoreSettlePolls is how many consecutive idle polls (VPS running and
+// unlocked, snapshot active) after the restore request count as finished
+// when neither was ever seen busy. TransIP can take a moment to lock the
+// VPS and mark the snapshot after accepting the request; at the default
+// poll interval this waits about a minute.
+const restoreSettlePolls = 6
 
 type sourceSnapshotModel struct {
 	VpsName      string `tfsdk:"vps_name"`
@@ -42,8 +44,9 @@ func sourceSnapshot(ctx context.Context, obj types.Object, diags *diag.Diagnosti
 			return src, false
 		}
 	}
-	diags.Append(obj.As(ctx, &src, basetypes.ObjectAsOptions{})...)
-	return src, !diags.HasError()
+	d := obj.As(ctx, &src, basetypes.ObjectAsOptions{})
+	diags.Append(d...)
+	return src, !d.HasError()
 }
 
 // checkSourceSnapshot fails the plan when the snapshot to restore is missing,
@@ -120,11 +123,20 @@ func restoreSnapshot(ctx context.Context, repo vps.Repository, src sourceSnapsho
 		if err != nil {
 			return "", false, err
 		}
+		// The source snapshot reports "reverting" while it is restored, which
+		// TransIP can show before it locks the destination VPS.
+		s, err := repo.GetSnapshotByName(src.VpsName, src.SnapshotName)
+		if err != nil {
+			return "", false, err
+		}
 		state := string(v.Status)
 		if v.IsLocked {
 			state += " (action running)"
 		}
-		if v.IsLocked || v.Status != vps.VpsStatusRunning {
+		if s.Status != vps.SnapshotStatusActive {
+			state += ", snapshot " + string(s.Status)
+		}
+		if v.IsLocked || v.Status != vps.VpsStatusRunning || s.Status != vps.SnapshotStatusActive {
 			seenBusy, settled = true, 0
 			return state, false, nil
 		}
