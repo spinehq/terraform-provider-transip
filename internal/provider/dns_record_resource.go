@@ -89,7 +89,7 @@ func (r *DNSRecordResource) Schema(ctx context.Context, _ resource.SchemaRequest
 				Computed:            true,
 			},
 			"domain": schema.StringAttribute{
-				MarkdownDescription: "The domain, in lower case without a trailing dot, for example `example.com`.",
+				MarkdownDescription: "The domain, in lower case without a trailing dot, for example `example.com`. Changing it replaces the resource.",
 				Required:            true,
 				PlanModifiers: []planmodifier.String{
 					// Entries belong to a domain's zone; the API cannot move them to another domain.
@@ -111,7 +111,7 @@ func (r *DNSRecordResource) Schema(ctx context.Context, _ resource.SchemaRequest
 				Validators:          []validator.String{stringvalidator.OneOf(dnsRecordTypes...)},
 			},
 			"expire": schema.Int64Attribute{
-				MarkdownDescription: "TTL in seconds. Defaults to `86400`.",
+				MarkdownDescription: "TTL in seconds, at least `60`. Defaults to `86400`.",
 				Optional:            true, Computed: true,
 				Default:    int64default.StaticInt64(86400),
 				Validators: []validator.Int64{int64validator.AtLeast(60)},
@@ -223,11 +223,15 @@ func (r *DNSRecordResource) apply(ctx context.Context, old, want *dnsRecordModel
 		if diags.HasError() {
 			return
 		}
-		if create {
+		// A new record set, or one renamed or retyped onto another key, must
+		// not take over entries that already exist there.
+		moved := old != nil && (old.Name.ValueString() != want.Name.ValueString() || old.Type.ValueString() != want.Type.ValueString())
+		if create || moved {
 			for _, e := range current {
 				if e.Name == want.Name.ValueString() && e.Type == want.Type.ValueString() {
 					diags.AddError("DNS record already exists",
-						fmt.Sprintf("%s already has %s entries for %q. Import them with id %q instead of creating them.",
+						fmt.Sprintf("%s already has %s entries for %q. Import them with id %q, or remove them, "+
+							"instead of managing them from this resource.",
 							domainName, e.Type, e.Name, dnsRecordID(domainName, e.Type, e.Name)))
 					return
 				}
@@ -242,6 +246,38 @@ func (r *DNSRecordResource) apply(ctx context.Context, old, want *dnsRecordModel
 
 	has := func(list []domain.DNSEntry, e domain.DNSEntry) bool { return slices.Contains(list, e) }
 
+	removeStale := func() bool {
+		for _, c := range current {
+			owned := old != nil && c.Name == oldName && c.Type == oldType
+			if want != nil && c.Name == want.Name.ValueString() && c.Type == want.Type.ValueString() {
+				owned = true
+			}
+			if !owned || has(wanted, c) {
+				continue
+			}
+			// Skip old-TTL copies: adding the new TTL removes them.
+			if slices.ContainsFunc(wanted, func(w domain.DNSEntry) bool {
+				return w.Name == c.Name && w.Type == c.Type && w.Content == c.Content
+			}) {
+				continue
+			}
+			if err := retry.Do(ctx, func() error { return repo.RemoveDNSEntry(domainName, c) }); err != nil && !retry.IsNotFound(err) {
+				diags.AddError("Unable to remove DNS entry", fmt.Sprintf("Removing %s %s %q from %s failed: %s", c.Name, c.Type, c.Content, domainName, err))
+				return false
+			}
+		}
+		return true
+	}
+
+	// A CNAME cannot share its name with any other record, so a type change
+	// to or from CNAME on the same name has to remove the old set first.
+	// Everywhere else new entries go in before old ones come out.
+	removeFirst := old != nil && want != nil && oldName == want.Name.ValueString() && oldType != want.Type.ValueString() &&
+		(oldType == "CNAME" || want.Type.ValueString() == "CNAME")
+	if removeFirst && !removeStale() {
+		return
+	}
+
 	for _, e := range wanted {
 		if has(current, e) {
 			continue
@@ -250,7 +286,7 @@ func (r *DNSRecordResource) apply(ctx context.Context, old, want *dnsRecordModel
 		// TTL, so drop the old TTL version of the same content first.
 		for _, c := range current {
 			if c.Name == e.Name && c.Type == e.Type && c.Content == e.Content && c.Expire != e.Expire {
-				if err := retry.Do(ctx, func() error { return repo.RemoveDNSEntry(domainName, c) }); err != nil {
+				if err := retry.Do(ctx, func() error { return repo.RemoveDNSEntry(domainName, c) }); err != nil && !retry.IsNotFound(err) {
 					diags.AddError("Unable to update DNS entry TTL", fmt.Sprintf("%s: %s", domainName, err))
 					return
 				}
@@ -262,24 +298,8 @@ func (r *DNSRecordResource) apply(ctx context.Context, old, want *dnsRecordModel
 		}
 	}
 
-	for _, c := range current {
-		owned := old != nil && c.Name == oldName && c.Type == oldType
-		if want != nil && c.Name == want.Name.ValueString() && c.Type == want.Type.ValueString() {
-			owned = true
-		}
-		if !owned || has(wanted, c) {
-			continue
-		}
-		// Skip the old-TTL copies removed above.
-		if slices.ContainsFunc(wanted, func(w domain.DNSEntry) bool {
-			return w.Name == c.Name && w.Type == c.Type && w.Content == c.Content
-		}) {
-			continue
-		}
-		if err := retry.Do(ctx, func() error { return repo.RemoveDNSEntry(domainName, c) }); err != nil && !retry.IsNotFound(err) {
-			diags.AddError("Unable to remove DNS entry", fmt.Sprintf("Removing %s %s %q from %s failed: %s", c.Name, c.Type, c.Content, domainName, err))
-			return
-		}
+	if !removeFirst && !removeStale() {
+		return
 	}
 
 	if want != nil {

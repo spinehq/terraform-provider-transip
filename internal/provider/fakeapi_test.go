@@ -316,6 +316,8 @@ func (f *fakeAPI) serveDNS(w http.ResponseWriter, r *http.Request, parts []strin
 		}
 		f.dns[name] = slices.Delete(slices.Clone(entries), i, i+1)
 		w.WriteHeader(http.StatusNoContent)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
 	return true
 }

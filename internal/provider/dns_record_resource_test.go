@@ -31,6 +31,7 @@ resource "transip_dns_record" "test" {
 `
 }
 
+//nolint:unparam // every DNS test uses example.com today.
 func (f *fakeAPI) dnsEntries(d string) []domain.DNSEntry {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -117,6 +118,121 @@ func TestDNSRecord_lifecycle(t *testing.T) {
 			},
 		},
 	})
+}
+
+func (f *fakeAPI) dnsCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
+func (f *fakeAPI) resetCalls() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = nil
+}
+
+func TestDNSRecord_renameOntoExistingSetFails(t *testing.T) {
+	api := newFakeAPI(t)
+	other := domain.DNSEntry{Name: "api", Type: "A", Expire: 86400, Content: "198.51.100.1"}
+	api.dns["example.com"] = []domain.DNSEntry{other}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
+		Steps: []resource.TestStep{
+			{Config: dnsConfig(`
+  name    = "www"
+  type    = "A"
+  content = ["203.0.113.10"]
+`)},
+			{
+				Config: dnsConfig(`
+  name    = "api"
+  type    = "A"
+  content = ["203.0.113.10"]
+`),
+				ExpectError: regexp.MustCompile(`(?s)already has A entries for "api"`),
+			},
+		},
+	})
+	if got := api.dnsEntries("example.com"); !slices.Contains(got, other) {
+		t.Fatalf("the existing api record set was modified: %+v", got)
+	}
+}
+
+func TestDNSRecord_typeChangeToCNAMERemovesFirst(t *testing.T) {
+	api := newFakeAPI(t)
+	api.dns["example.com"] = []domain.DNSEntry{}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
+		Steps: []resource.TestStep{
+			{Config: dnsConfig(`
+  name    = "www"
+  type    = "A"
+  content = ["203.0.113.10"]
+`)},
+			{
+				PreConfig: api.resetCalls,
+				Config: dnsConfig(`
+  name    = "www"
+  type    = "CNAME"
+  content = ["example.net."]
+`),
+				Check: func(*terraform.State) error {
+					calls := api.dnsCalls()
+					del := slices.Index(calls, "DELETE /domains/example.com/dns")
+					post := slices.Index(calls, "POST /domains/example.com/dns")
+					if del < 0 || post < 0 || del > post {
+						return fmt.Errorf("a CNAME needs the old set removed before it is added, got %v", calls)
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
+func TestDNSRecord_failedAddKeepsOldContent(t *testing.T) {
+	api := newFakeAPI(t)
+	var afterFailure []string
+	var entries []domain.DNSEntry
+	api.dns["example.com"] = []domain.DNSEntry{}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
+		Steps: []resource.TestStep{
+			{Config: dnsConfig(`
+  name    = "www"
+  type    = "A"
+  content = ["203.0.113.10"]
+`)},
+			{
+				PreConfig: func() {
+					api.mu.Lock()
+					api.calls, api.failNext, api.failStatus, api.failMessage = nil, 1, 400, "invalid content"
+					api.mu.Unlock()
+				},
+				Config: dnsConfig(`
+  name    = "www"
+  type    = "A"
+  content = ["203.0.113.20"]
+`),
+				ExpectError: regexp.MustCompile(`Unable to add DNS entry`),
+			},
+			{
+				// Snapshot before the test's final destroy adds its own DELETEs.
+				PreConfig:          func() { afterFailure, entries = api.dnsCalls(), api.dnsEntries("example.com") },
+				RefreshState:       true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+	for _, c := range afterFailure {
+		if strings.HasPrefix(c, "DELETE") {
+			t.Fatalf("old content was removed after the add failed: %v", afterFailure)
+		}
+	}
+	if !slices.ContainsFunc(entries, func(e domain.DNSEntry) bool { return e.Content == "203.0.113.10" }) {
+		t.Fatalf("old content missing: %+v", entries)
+	}
 }
 
 func TestDNSRecord_existingEntriesNeedImport(t *testing.T) {

@@ -38,13 +38,13 @@ resource "transip_dns_record" "mx" {
 ### Required
 
 - `content` (Set of String) The entry contents, one per entry, for example `["203.0.113.10"]` or `["10 mx1.example.com."]`.
-- `domain` (String) The domain, in lower case without a trailing dot, for example `example.com`.
+- `domain` (String) The domain, in lower case without a trailing dot, for example `example.com`. Changing it replaces the resource.
 - `name` (String) The entry name relative to the domain, for example `www`, or `@` for the domain itself. Changes in place.
 - `type` (String) The record type: `A`, `AAAA`, `ALIAS`, `CAA`, `CNAME`, `DS`, `MX`, `NAPTR`, `NS`, `SRV`, `SSHFP`, `TLSA`, `TXT`. Changes in place.
 
 ### Optional
 
-- `expire` (Number) TTL in seconds. Defaults to `86400`.
+- `expire` (Number) TTL in seconds, at least `60`. Defaults to `86400`.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
