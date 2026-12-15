@@ -187,16 +187,26 @@ func (f *fakeAPI) vpsObject(name string) *vps.Vps {
 func (f *fakeAPI) serveVps(w http.ResponseWriter, r *http.Request, parts []string) bool {
 	switch {
 	case len(parts) == 1 && parts[0] == "products":
-		var ps []map[string]string
-		for _, p := range f.products {
-			ps = append(ps, map[string]string{"name": p})
+		var ps []map[string]any
+		for i := len(f.products) - 1; i >= 0; i-- { // unsorted on purpose
+			ps = append(ps, map[string]any{"name": f.products[i], "description": "VPS " + f.products[i], "recurringPrice": 1000 * (i + 1)})
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"products": map[string]any{"vps": ps}})
+		addons := []map[string]any{{"name": "vps-addon-1-extra-cpu-core", "description": "1 CPU core", "price": 0, "recurringPrice": 500}}
+		writeJSON(w, http.StatusOK, map[string]any{"products": map[string]any{"vps": ps, "vpsAddon": addons}})
+
+	case len(parts) == 1 && parts[0] == "availability-zones":
+		writeJSON(w, http.StatusOK, map[string]any{"availabilityZones": []map[string]any{
+			{"name": "rtm0", "country": "nl", "isDefault": false},
+			{"name": "ams0", "country": "nl", "isDefault": true},
+		}})
 
 	case len(parts) == 1 && parts[0] == "vps" && r.Method == http.MethodGet:
 		list := []vps.Vps{}
+		want := queryTags(r)
 		for name := range f.servers {
-			list = append(list, *f.vpsObject(name))
+			if v := f.vpsObject(name); hasAllTags(v.Tags, want) {
+				list = append(list, *v)
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"vpss": list})
 
@@ -425,6 +435,21 @@ func (f *fakeAPI) serveDomains(w http.ResponseWriter, r *http.Request, parts []s
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"availability": map[string]any{"domainName": name, "status": status, "actions": []string{}}})
 		return true
+	case len(parts) == 1 && parts[0] == "domains" && r.Method == http.MethodGet:
+		want := queryTags(r)
+		list := []map[string]any{}
+		for _, d := range f.domains {
+			if tags, _ := d["tags"].([]string); hasAllTags(tags, want) {
+				list = append(list, d)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"domains": list})
+		return true
+	case len(parts) == 3 && parts[0] == "domains" && parts[2] == "nameservers" && f.domains[parts[1]] != nil:
+		writeJSON(w, http.StatusOK, map[string]any{"nameservers": []map[string]any{
+			{"hostname": "ns0.transip.net"}, {"hostname": "ns1." + parts[1], "ipv4": "192.0.2.53", "ipv6": "2001:db8::53"},
+		}})
+		return true
 	case len(parts) == 1 && parts[0] == "domains" && r.Method == http.MethodPost:
 		var body struct {
 			DomainName string `json:"domainName"`
@@ -485,6 +510,28 @@ func (f *fakeAPI) serveDomains(w http.ResponseWriter, r *http.Request, parts []s
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+	return true
+}
+
+// queryTags reads ?tags=a,b or ?tags=a&tags=b.
+func queryTags(r *http.Request) []string {
+	var tags []string
+	for _, v := range r.URL.Query()["tags"] {
+		for t := range strings.SplitSeq(v, ",") {
+			if t != "" {
+				tags = append(tags, t)
+			}
+		}
+	}
+	return tags
+}
+
+func hasAllTags(have, want []string) bool {
+	for _, t := range want {
+		if !slices.Contains(have, t) {
+			return false
+		}
 	}
 	return true
 }
