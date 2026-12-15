@@ -220,6 +220,7 @@ func resolveConfig(data TransipProviderModel, getenv func(string) string) (clien
 func (p *TransipProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewVpsFirewallResource,
+		NewVpsResource,
 	}
 }
 

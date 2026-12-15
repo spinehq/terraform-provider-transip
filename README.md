@@ -108,6 +108,7 @@ Known differences so far:
 | provider | No shared token cache file. Each run requests its own token. |
 | `data.transip_vps` | `ipv4_addresses` and `ipv6_addresses` are now filled correctly (the aequitas schema declares `ipv6_address` but writes `ipv6_addresses`). New `uuid` attribute. |
 | `transip_vps_firewall` | Same arguments. Every change except `vps_name` is in place instead of a replacement. `whitelist = []` is rejected: omit it to allow everyone. Ports and CIDR ranges must be in the canonical form TransIP stores (`"22"`, not `"22-22"`; `10.0.0.0/24`, not `10.0.0.5/24`). A disabled firewall without rules stays in state instead of being planned for re-creation. |
+| `transip_vps` | `description`, `tags` and `is_customer_locked` change in place (aequitas replaced the VPS for `description`). `product_name` upgrades in place; downgrades fail at plan time. `operating_system`, `availability_zone`, `install_text` and `install_flavour` changes fail at plan time unless `allow_replace = true`. `install_text` is plain text that the provider base64-encodes, as in aequitas. `tags` is a settable set. New `hostname`, `username`, `ssh_keys`, `cancellation_time` (default `immediately`, as in aequitas). |
 
 For resources, the guide will cover `moved` blocks across providers (Terraform 1.8+) and `import`
 blocks.
