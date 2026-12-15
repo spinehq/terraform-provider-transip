@@ -12,7 +12,7 @@ and the official [gotransip](https://github.com/transip/gotransip) SDK.
 
 Registry address: [`spinehq/transip`](https://registry.terraform.io/providers/spinehq/transip).
 
-> **Status:** early development, building towards the MVP resources in `v0.2.x`.
+> **Status:** early development. `v0.1.x` ships the MVP resources listed under [Roadmap](#roadmap); schemas may still change before `v1.0.0`.
 
 ## Why another TransIP provider?
 
@@ -27,8 +27,8 @@ This provider is built around updating in place:
   field, and every such case is commented with the API reason.
 - **Safe defaults for billable and one-way operations.** VPS downgrades fail at plan time instead of
   replacing the VPS. Destroying a domain removes it from state unless you opt in to cancellation.
-- **Plugin Framework.** Protocol 6, plan modifiers, import for every resource, and `moved` blocks
-  across providers for migration.
+- **Plugin Framework.** Protocol 6, plan modifiers and import for every resource. `moved` blocks
+  across providers are on the [roadmap](#roadmap).
 - **Unique token labels per run.** The provider requests its own short-lived token with a random
   label on every run and never shares tokens through a cache file, so concurrent runs don't collide.
 

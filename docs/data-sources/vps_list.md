@@ -38,7 +38,7 @@ resource "transip_vps_firewall" "web" {
 
 ### Read-Only
 
-- `id` (String) `all`, or the tag filter.
+- `id` (String) `all`, or `tags:` followed by the sorted, comma-separated tags, for example `tags:a,b`.
 - `items` (Attributes List) The VPSs, sorted by name. (see [below for nested schema](#nestedatt--items))
 - `names` (List of String) VPS names, sorted.
 

@@ -95,7 +95,7 @@ func (d *VPSListDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 		MarkdownDescription: "Lists the VPSs in the account, optionally filtered by tags. Use `transip_vps` for " +
 			"the full details of one VPS.",
 		Attributes: map[string]schema.Attribute{
-			"id":    str("`all`, or the tag filter."),
+			"id":    str("`all`, or `tags:` followed by the sorted, comma-separated tags, for example `tags:a,b`."),
 			"tags":  tagsAttribute("VPSs"),
 			"names": schema.ListAttribute{MarkdownDescription: "VPS names, sorted.", Computed: true, ElementType: types.StringType},
 			"items": schema.ListNestedAttribute{
@@ -180,7 +180,7 @@ func (d *DomainsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Lists the domain names in the account, optionally filtered by tags.",
 		Attributes: map[string]schema.Attribute{
-			"id":   schema.StringAttribute{MarkdownDescription: "`all`, or the tag filter.", Computed: true},
+			"id":   schema.StringAttribute{MarkdownDescription: "`all`, or `tags:` followed by the sorted, comma-separated tags, for example `tags:a,b`.", Computed: true},
 			"tags": tagsAttribute("domains"),
 			"domains": schema.ListAttribute{
 				MarkdownDescription: "Domain names, sorted.", Computed: true, ElementType: types.StringType,

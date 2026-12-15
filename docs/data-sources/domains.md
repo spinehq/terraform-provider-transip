@@ -32,4 +32,4 @@ data "transip_domain" "each" {
 ### Read-Only
 
 - `domains` (List of String) Domain names, sorted.
-- `id` (String) `all`, or the tag filter.
+- `id` (String) `all`, or `tags:` followed by the sorted, comma-separated tags, for example `tags:a,b`.

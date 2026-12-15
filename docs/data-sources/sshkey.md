@@ -13,15 +13,14 @@ Finds one SSH key in the account. Set at least one of `id`, `description`, `key`
 ## Example Usage
 
 ```terraform
-# Find a key added in the control panel by its name.
+# Find a key added in the control panel by its name, for example to pass
+# its key to transip_vps.ssh_keys (see the transip_vps example).
 data "transip_sshkey" "laptop" {
   description = "laptop"
 }
 
-resource "transip_vps" "web" {
-  product_name     = "vps-bladevps-x1"
-  operating_system = "ubuntu-24.04"
-  ssh_keys         = [data.transip_sshkey.laptop.key]
+output "laptop_key_fingerprint" {
+  value = data.transip_sshkey.laptop.md5_fingerprint
 }
 ```
 

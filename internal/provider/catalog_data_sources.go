@@ -76,7 +76,7 @@ func (d *ProductsDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 				MarkdownDescription: "Product names, sorted.", Computed: true, ElementType: types.StringType,
 			},
 			"products": schema.ListNestedAttribute{
-				MarkdownDescription: "The products, sorted by category and name.",
+				MarkdownDescription: "The products, grouped by category in the order listed under `category`, each group sorted by name.",
 				Computed:            true,
 				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
 					"category":        schema.StringAttribute{MarkdownDescription: "The product category.", Computed: true},

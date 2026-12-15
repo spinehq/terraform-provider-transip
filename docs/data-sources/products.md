@@ -34,7 +34,7 @@ output "vps_products" {
 
 - `id` (String) The category, or `all`.
 - `names` (List of String) Product names, sorted.
-- `products` (Attributes List) The products, sorted by category and name. (see [below for nested schema](#nestedatt--products))
+- `products` (Attributes List) The products, grouped by category in the order listed under `category`, each group sorted by name. (see [below for nested schema](#nestedatt--products))
 
 <a id="nestedatt--products"></a>
 ### Nested Schema for `products`
