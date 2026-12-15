@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `transip_vps_firewall` resource. Every change is applied in place with one API call; the firewall is
+  never destroyed and recreated. Destroy disables the firewall and clears its rules.
+- Shared retry with backoff for rate limits and "action running" locks, and an async poller.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

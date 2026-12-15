@@ -108,6 +108,7 @@ Known differences so far:
 | provider | `account_name` is optional when you use `access_token` or `demo`. New `demo` option. |
 | provider | No shared token cache file. Each run requests its own token. |
 | `data.transip_vps` | `ipv4_addresses` and `ipv6_addresses` are now filled correctly (the aequitas schema declares `ipv6_address` but writes `ipv6_addresses`). New `uuid` attribute. |
+| `transip_vps_firewall` | Same arguments. Every change is in place instead of a replacement. `whitelist = []` is rejected: omit it to allow everyone. Ports and CIDR ranges must be in the canonical form TransIP stores (`"22"`, not `"22-22"`; `10.0.0.0/24`, not `10.0.0.5/24`). A disabled firewall without rules stays in state instead of being planned for re-creation. |
 
 For resources, the guide will cover `moved` blocks across providers (Terraform 1.8+) and `import`
 blocks.
