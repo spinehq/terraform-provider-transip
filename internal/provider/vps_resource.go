@@ -59,12 +59,13 @@ var vpsPollInterval = wait.DefaultInterval
 // allow_replace = true. Otherwise the plan fails.
 var vpsReplaceAttributes = []string{
 	"operating_system", "availability_zone", "install_flavour", "install_text", "hostname", "username", "ssh_keys",
+	"source_snapshot",
 }
 
 // vpsInstallOnlyAttributes are never read back from the API. After an
 // import they are null in state, and setting them in configuration then is
 // adopted silently instead of counting as a change.
-var vpsInstallOnlyAttributes = []string{"install_flavour", "install_text", "hostname", "username", "ssh_keys"}
+var vpsInstallOnlyAttributes = []string{"install_flavour", "install_text", "hostname", "username", "ssh_keys", "source_snapshot"}
 
 // NewVpsResource returns the transip_vps resource.
 func NewVpsResource() resource.Resource {
@@ -94,6 +95,7 @@ type vpsModel struct {
 	Hostname       types.String `tfsdk:"hostname"`
 	Username       types.String `tfsdk:"username"`
 	SSHKeys        types.List   `tfsdk:"ssh_keys"`
+	SourceSnapshot types.Object `tfsdk:"source_snapshot"`
 
 	DiskSize      types.Int64  `tfsdk:"disk_size"`
 	MemorySize    types.Int64  `tfsdk:"memory_size"`
@@ -213,6 +215,25 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 				MarkdownDescription: "Public SSH keys for the `cloudinit` user." + installOnly,
 				Optional:            true, ElementType: types.StringType,
 			},
+			"source_snapshot": schema.SingleNestedAttribute{
+				MarkdownDescription: "Build the VPS from a snapshot of another VPS, for example a sysprepped Windows golden " +
+					"image (see `transip_vps_snapshot`). The VPS is ordered with `operating_system`, which must match the " +
+					"snapshot's operating system, then the snapshot is restored onto it before the VPS counts as created, " +
+					"so a `transip_vps_firewall` on it is applied after the restore. The snapshot must be `active`. " +
+					"`install_flavour`, `install_text`, `hostname`, `username` and `ssh_keys` cannot be combined with it, " +
+					"because the snapshot replaces the install." + installOnly,
+				Optional: true,
+				Attributes: map[string]schema.Attribute{
+					"vps_name": schema.StringAttribute{
+						MarkdownDescription: "The VPS the snapshot belongs to.", Required: true,
+						Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
+					},
+					"snapshot_name": schema.StringAttribute{
+						MarkdownDescription: "The snapshot name, for example `transip_vps_snapshot.golden.name`.", Required: true,
+						Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
+					},
+				},
+			},
 			"disk_size":   schema.Int64Attribute{MarkdownDescription: "Disk size in kB.", Computed: true, PlanModifiers: keepInt},
 			"memory_size": schema.Int64Attribute{MarkdownDescription: "Memory size in kB.", Computed: true, PlanModifiers: keepInt},
 			"cpus":        schema.Int64Attribute{MarkdownDescription: "Number of CPUs.", Computed: true, PlanModifiers: keepInt},
@@ -259,6 +280,7 @@ func (r *VpsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 
 	if req.State.Raw.IsNull() {
 		r.checkProductExists(ctx, plan.ProductName, &resp.Diagnostics)
+		r.checkSourceSnapshot(ctx, &plan, &resp.Diagnostics)
 		return
 	}
 
@@ -449,6 +471,19 @@ func (r *VpsResource) Create(ctx context.Context, req resource.CreateRequest, re
 
 	if err := waitVpsRunning(ctx, repo, name, ""); err != nil {
 		resp.Diagnostics.AddError("VPS did not become ready", err.Error())
+		return
+	}
+
+	if src, ok := sourceSnapshot(ctx, plan.SourceSnapshot, &resp.Diagnostics); ok {
+		if err := restoreSnapshot(ctx, repo, src, name); err != nil {
+			resp.Diagnostics.AddError("Unable to restore the source snapshot", fmt.Sprintf("VPS %q was ordered, but "+
+				"restoring snapshot %q of VPS %q onto it failed: %s. The VPS is in state and marked tainted, so the "+
+				"next apply would replace it with a new order. To keep it instead, restore the snapshot from the "+
+				"control panel and run terraform untaint.", name, src.SnapshotName, src.VpsName, err))
+			return
+		}
+	}
+	if resp.Diagnostics.HasError() {
 		return
 	}
 

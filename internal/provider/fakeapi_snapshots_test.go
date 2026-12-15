@@ -118,6 +118,20 @@ func (f *fakeAPI) serveSnapshots(w http.ResponseWriter, r *http.Request, parts [
 				return true
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"snapshot": snap.Snapshot})
+		case http.MethodPatch:
+			var body struct {
+				DestinationVpsName string `json:"destinationVpsName"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			dest := f.servers[body.DestinationVpsName]
+			if dest == nil {
+				notFound(w, "VPS '"+body.DestinationVpsName+"'")
+				return true
+			}
+			f.restores = append(f.restores, vpsName+"/"+snap.Name+"->"+body.DestinationVpsName)
+			dest.OperatingSystem = snap.OperatingSystem
+			f.pending[body.DestinationVpsName] = f.pollsToRun
+			w.WriteHeader(http.StatusNoContent)
 		case http.MethodDelete:
 			snap.removing = true
 			snap.Status = "deleting"

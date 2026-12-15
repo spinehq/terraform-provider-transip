@@ -53,6 +53,7 @@ type fakeAPI struct {
 	nextKeyID       int64
 	// snapshots holds each VPS's snapshots; see fakeapi_snapshots_test.go.
 	snapshots map[string][]*fakeSnapshot
+	restores  []string
 	calls     []string
 	// failNext makes the next N write calls fail with this error message
 	// and HTTP status, to exercise retries.
