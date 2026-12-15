@@ -13,7 +13,9 @@ terraform {
 provider "transip" {}
 
 # Or set the key pair in configuration. Explicit arguments take precedence
-# over the environment variables.
+# over the environment variables. This block is aliased only so both variants
+# fit in one example: resources use it with `provider = transip.explicit`.
+# In your own configuration, drop the alias and use one provider block.
 provider "transip" {
   alias        = "explicit"
   account_name = "example"
