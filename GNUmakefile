@@ -1,5 +1,6 @@
-TFPLUGINDOCS_VERSION ?= v0.25.0
-TFPLUGINDOCS = go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@$(TFPLUGINDOCS_VERSION)
+# tfplugindocs is pinned as a tool in go.mod, so go.sum verifies it offline
+# and Dependabot keeps it current.
+TFPLUGINDOCS = go tool tfplugindocs
 
 default: fmt lint install generate
 

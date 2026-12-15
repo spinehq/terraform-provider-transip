@@ -16,6 +16,12 @@ updates:
       timezone: "Europe/Amsterdam"
     commit-message:
       prefix: "deps"
+    allow:
+      - dependency-type: "direct"
+      # tfplugindocs is a go.mod tool (marked // indirect), which Dependabot
+      # skips unless it is allowed by name.
+      - dependency-name: "github.com/hashicorp/terraform-plugin-docs"
+        dependency-type: "all"
     groups:
       # Upgrade the Terraform plugin libraries together, they are released in step.
       "terraform-plugin":
