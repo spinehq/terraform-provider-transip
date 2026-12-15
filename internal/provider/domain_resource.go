@@ -168,6 +168,9 @@ func (r *DomainResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 		return
 	}
 	if !req.State.Raw.IsNull() {
+		// Updates keep the registration. For a replacement, Terraform plans
+		// the create again with null state, so the check below still runs
+		// (TestDomain_renameToTakenFailsAtPlan).
 		return
 	}
 
@@ -313,7 +316,8 @@ func (r *DomainResource) Delete(ctx context.Context, req resource.DeleteRequest,
 
 	name := state.ID.ValueString()
 	repo := domain.Repository{Client: r.data.Client}
-	err := retry.Do(ctx, func() error { return repo.Cancel(name, gotransip.CancellationTimeEnd) })
+	// Not retried on server errors: the first request may have been accepted.
+	err := retry.DoOnce(ctx, func() error { return repo.Cancel(name, gotransip.CancellationTimeEnd) })
 	if err != nil && !retry.IsNotFound(err) {
 		resp.Diagnostics.AddError("Unable to cancel domain", fmt.Sprintf("Cancelling %q failed: %s", name, err))
 	}

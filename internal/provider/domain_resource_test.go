@@ -173,6 +173,28 @@ func TestDomain_planRejectsUnavailableNames(t *testing.T) {
 	}
 }
 
+// TestDomain_renameToTakenFailsAtPlan checks that a new name, which replaces
+// the resource and registers that name, is checked before anything changes.
+func TestDomain_renameToTakenFailsAtPlan(t *testing.T) {
+	fastDomainPolling(t)
+	api := newFakeAPI(t)
+	api.taken["google.com"] = true
+	const name = "spinehq-test.nl"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
+		Steps: []resource.TestStep{
+			{Config: domainConfig(name, "")},
+			{Config: domainConfig("google.com", ""), ExpectError: regexp.MustCompile(`(?s)Domain not available.*cannot be\s+registered here`)},
+			{Config: domainConfig(name, ""), PlanOnly: true},
+		},
+	})
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if !slices.Equal(api.registered, []string{name}) {
+		t.Fatalf("only the first name may be registered, got %v", api.registered)
+	}
+}
+
 func TestDomain_removedOutsideTerraform(t *testing.T) {
 	fastDomainPolling(t)
 	api := newFakeAPI(t)

@@ -1,7 +1,8 @@
-# Registers the domain (billable). Destroying this resource keeps the
-# domain registered unless cancel_on_destroy is true.
+# Registers the domain (billable). Replace the name with a free domain you
+# want to register. Destroying this resource keeps the domain registered
+# unless cancel_on_destroy is true.
 resource "transip_domain" "example" {
-  name               = "example.com"
+  name               = "my-new-domain.nl"
   tags               = ["web"]
   is_transfer_locked = true
 }
@@ -9,6 +10,6 @@ resource "transip_domain" "example" {
 # A domain you want Terraform to cancel at the end of its contract term
 # when the resource is destroyed.
 resource "transip_domain" "campaign" {
-  name              = "example-campaign.com"
+  name              = "my-campaign-domain.nl"
   cancel_on_destroy = true
 }
