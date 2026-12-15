@@ -61,6 +61,9 @@ signs:
       - "--detach-sign"
       - "${artifact}"
 release:
+  # release-please creates the GitHub release first; goreleaser adds the
+  # signed artifacts to it and leaves its notes alone.
+  mode: keep-existing
   extra_files:
     - glob: 'terraform-registry-manifest.json'
       name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'

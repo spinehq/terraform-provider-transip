@@ -6,8 +6,7 @@ and the official [gotransip](https://github.com/transip/gotransip) SDK.
 
 Registry address: [`spinehq/transip`](https://registry.terraform.io/providers/spinehq/transip).
 
-> **Status:** early development. `v0.1.0` ships provider configuration and the
-> `transip_vps` data source. Resources follow in `v0.2.x`.
+> **Status:** early development, building towards the MVP resources in `v0.2.x`.
 
 ## Why another TransIP provider?
 
@@ -108,6 +107,7 @@ Known differences so far:
 | provider | `account_name` is optional when you use `access_token` or `demo`. New `demo` option. |
 | provider | No shared token cache file. Each run requests its own token. |
 | `data.transip_vps` | `ipv4_addresses` and `ipv6_addresses` are now filled correctly (the aequitas schema declares `ipv6_address` but writes `ipv6_addresses`). New `uuid` attribute. |
+| `transip_vps_firewall` | Same arguments. Every change except `vps_name` is in place instead of a replacement. `whitelist = []` is rejected: omit it to allow everyone. Ports and CIDR ranges must be in the canonical form TransIP stores (`"22"`, not `"22-22"`; `10.0.0.0/24`, not `10.0.0.5/24`). A disabled firewall without rules stays in state instead of being planned for re-creation. |
 
 For resources, the guide will cover `moved` blocks across providers (Terraform 1.8+) and `import`
 blocks.
@@ -129,8 +129,19 @@ Acceptance tests use the TransIP demo account by default. Any test that orders, 
 billable resource is also gated by `TRANSIP_ACC_BILLABLE=1` and runs against your own account.
 Don't set it unless you mean to pay for what the test creates.
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org). User-visible changes go in
-[`CHANGELOG.md`](CHANGELOG.md).
+Commits follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` and `fix:` commits
+end up in [`CHANGELOG.md`](CHANGELOG.md) and decide the next version.
+
+### Releasing
+
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request open on
+`main` with the next version and its changelog. Merging that pull request tags the release, and the
+same workflow runs goreleaser to build, sign and publish it to the Terraform Registry. A release can't
+be taken back once the Registry has ingested it, so merge the release pull request deliberately.
+
+release-please needs the repository setting **Settings → Actions → General → Allow GitHub Actions to
+create and approve pull requests**. Without it the workflow fails when it tries to open the release
+pull request.
 
 ## License
 

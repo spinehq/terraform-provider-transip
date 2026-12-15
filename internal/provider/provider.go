@@ -218,7 +218,9 @@ func resolveConfig(data TransipProviderModel, getenv func(string) string) (clien
 }
 
 func (p *TransipProvider) Resources(_ context.Context) []func() resource.Resource {
-	return []func() resource.Resource{}
+	return []func() resource.Resource{
+		NewVpsFirewallResource,
+	}
 }
 
 func (p *TransipProvider) DataSources(_ context.Context) []func() datasource.DataSource {

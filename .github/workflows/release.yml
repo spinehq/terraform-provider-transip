@@ -1,8 +1,8 @@
-# Terraform Provider release workflow.
+# Manual fallback release workflow: runs when a v* tag is pushed by a person.
+# Normal releases go through release-please.yml, which runs goreleaser itself
+# because tags it creates with GITHUB_TOKEN do not trigger this workflow.
 name: Release
 
-# This GitHub action creates a release when a tag that matches the pattern
-# "v*" (e.g. v0.1.0) is created.
 on:
   push:
     tags:
