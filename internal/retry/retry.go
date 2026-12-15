@@ -17,11 +17,11 @@ import (
 	"github.com/transip/gotransip/v6/rest"
 )
 
-// Policy controls backoff. The zero value is not useful; use Default.
+// Policy controls backoff.
 type Policy struct {
 	// Initial is the first wait between attempts.
 	Initial time.Duration
-	// Max caps the wait between attempts.
+	// Max caps the wait between attempts, jitter included.
 	Max time.Duration
 	// Multiplier grows the wait after each attempt.
 	Multiplier float64
@@ -29,6 +29,10 @@ type Policy struct {
 
 // Default is the backoff used for every API call: 2s, 4s, 8s, ... capped at 30s.
 var Default = Policy{Initial: 2 * time.Second, Max: 30 * time.Second, Multiplier: 2}
+
+// MaxElapsed bounds retries when the caller's context has no deadline (for
+// example during refresh), so a persistent outage fails instead of hanging.
+var MaxElapsed = 10 * time.Minute
 
 // lockedMessages are substrings of TransIP error messages that mean "try again
 // later" rather than "this request is wrong". TransIP returns these when the
@@ -41,19 +45,29 @@ var lockedMessages = []string{
 	"in progress",
 	"try again later",
 	"rate limit",
+	"currently being saved",
 }
 
-// IsRetryable reports whether err is a transient TransIP API error.
+// permanentStatuses never carry a transient lock, whatever their message says.
+var permanentStatuses = map[int]bool{
+	http.StatusBadRequest: true, http.StatusUnauthorized: true, http.StatusNotFound: true,
+	http.StatusMethodNotAllowed: true, http.StatusUnprocessableEntity: true,
+}
+
+// IsRetryable reports whether err is a transient TransIP API error that is
+// safe to retry for any request, including ones that are not idempotent:
+// the API rejected the request without acting on it.
 func IsRetryable(err error) bool {
 	if err == nil {
 		return false
 	}
 	var apiErr *rest.Error
 	if errors.As(err, &apiErr) {
-		switch apiErr.StatusCode {
-		case http.StatusTooManyRequests, http.StatusConflict,
-			http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		if apiErr.StatusCode == http.StatusTooManyRequests {
 			return true
+		}
+		if permanentStatuses[apiErr.StatusCode] {
+			return false
 		}
 	}
 	msg := strings.ToLower(err.Error())
@@ -65,34 +79,76 @@ func IsRetryable(err error) bool {
 	return false
 }
 
+// IsServerError reports whether err is a 5xx or 409 from TransIP. The request
+// may or may not have been carried out, so only idempotent requests retry it.
+func IsServerError(err error) bool {
+	var apiErr *rest.Error
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	switch apiErr.StatusCode {
+	case http.StatusConflict, http.StatusInternalServerError, http.StatusBadGateway,
+		http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
+}
+
 // IsNotFound reports whether err is a TransIP 404.
 func IsNotFound(err error) bool {
 	var apiErr *rest.Error
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
 }
 
-// Do calls op until it succeeds, returns a non-retryable error, or ctx ends.
-// Callers bound the total time with a context deadline (resource timeouts).
+// Do calls an idempotent op (reads, PUTs, DELETEs) until it succeeds,
+// returns a permanent error, or ctx ends. It retries rate limits, locks and
+// server errors. Callers bound the total time with a context deadline;
+// without one, MaxElapsed applies.
 func Do(ctx context.Context, op func() error) error {
-	return DoWith(ctx, Default, op)
+	return run(ctx, Default, func(err error) bool { return IsRetryable(err) || IsServerError(err) }, op)
+}
+
+// DoOnce calls a non-idempotent op (orders, upgrades, additions) and retries
+// only errors where TransIP certainly did not act: rate limits and locks.
+// A server error is returned as is, because retrying could order twice.
+func DoOnce(ctx context.Context, op func() error) error {
+	return run(ctx, Default, IsRetryable, op)
 }
 
 // DoWith is Do with an explicit policy.
 func DoWith(ctx context.Context, p Policy, op func() error) error {
+	return run(ctx, p, func(err error) bool { return IsRetryable(err) || IsServerError(err) }, op)
+}
+
+func run(ctx context.Context, p Policy, retryable func(error) bool, op func() error) error {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, MaxElapsed)
+		defer cancel()
+	}
+
 	wait := p.Initial
+	var last error
 	for attempt := 1; ; attempt++ {
-		err := op()
-		if err == nil || !IsRetryable(err) {
-			return err
+		if err := ctx.Err(); err != nil {
+			if last == nil {
+				return err
+			}
+			return fmt.Errorf("gave up after %d attempts: %w (last error: %w)", attempt-1, err, last)
 		}
 
+		err := op()
+		if err == nil || !retryable(err) {
+			return err
+		}
+		last = err
+
 		// Up to 20% jitter so parallel resources don't retry in lockstep.
-		sleep := wait + time.Duration(rand.Int64N(int64(wait)/5+1))
+		sleep := min(wait+time.Duration(rand.Int64N(int64(wait)/5+1)), p.Max)
 		t := time.NewTimer(sleep)
 		select {
 		case <-ctx.Done():
 			t.Stop()
-			return fmt.Errorf("gave up after %d attempts: %w (last error: %w)", attempt, ctx.Err(), err)
 		case <-t.C:
 		}
 

@@ -20,15 +20,16 @@ func TestIsRetryable(t *testing.T) {
 		err  error
 		want bool
 	}{
-		"nil":            {nil, false},
-		"429":            {&rest.Error{StatusCode: 429, Message: "Too many requests"}, true},
-		"409":            {&rest.Error{StatusCode: 409, Message: "conflict"}, true},
-		"503":            {&rest.Error{StatusCode: 503}, true},
-		"404":            {&rest.Error{StatusCode: 404, Message: "VPS not found"}, false},
-		"400":            {&rest.Error{StatusCode: 400, Message: "invalid port"}, false},
-		"action running": {&rest.Error{StatusCode: 406, Message: "VPS 'x' has an action running, no modification is allowed"}, true},
-		"wrapped locked": {fmt.Errorf("update: %w", &rest.Error{StatusCode: 403, Message: "Vps is locked"}), true},
-		"plain error":    {errors.New("boom"), false},
+		"nil":                     {nil, false},
+		"429":                     {&rest.Error{StatusCode: 429, Message: "Too many requests"}, true},
+		"409":                     {&rest.Error{StatusCode: 409, Message: "conflict"}, false},
+		"503":                     {&rest.Error{StatusCode: 503}, false},
+		"400 echoing a lock word": {&rest.Error{StatusCode: 400, Message: "field 'locked' is invalid: is locked must be bool"}, false},
+		"404":                     {&rest.Error{StatusCode: 404, Message: "VPS not found"}, false},
+		"400":                     {&rest.Error{StatusCode: 400, Message: "invalid port"}, false},
+		"action running":          {&rest.Error{StatusCode: 406, Message: "VPS 'x' has an action running, no modification is allowed"}, true},
+		"wrapped locked":          {fmt.Errorf("update: %w", &rest.Error{StatusCode: 403, Message: "Vps is locked"}), true},
+		"plain error":             {errors.New("boom"), false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -36,6 +37,69 @@ func TestIsRetryable(t *testing.T) {
 				t.Fatalf("IsRetryable(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestIsServerError(t *testing.T) {
+	for _, code := range []int{409, 500, 502, 503, 504} {
+		if !IsServerError(&rest.Error{StatusCode: code}) {
+			t.Errorf("%d should be a server error", code)
+		}
+	}
+	for _, code := range []int{400, 404, 429} {
+		if IsServerError(&rest.Error{StatusCode: code}) {
+			t.Errorf("%d should not be a server error", code)
+		}
+	}
+}
+
+func TestDoOnceDoesNotRetryServerErrors(t *testing.T) {
+	old := Default
+	Default = fast
+	defer func() { Default = old }()
+	calls := 0
+	err := DoOnce(context.Background(), func() error {
+		calls++
+		if calls == 1 {
+			return &rest.Error{StatusCode: 429}
+		}
+		return &rest.Error{StatusCode: 500, Message: "internal"}
+	})
+	if calls != 2 || err == nil {
+		t.Fatalf("expected a retry on 429 then a stop on 500, got calls=%d err=%v", calls, err)
+	}
+}
+
+func TestDoRetriesServerErrors(t *testing.T) {
+	calls := 0
+	err := DoWith(context.Background(), fast, func() error {
+		calls++
+		if calls < 3 {
+			return &rest.Error{StatusCode: 500}
+		}
+		return nil
+	})
+	if err != nil || calls != 3 {
+		t.Fatalf("err=%v calls=%d", err, calls)
+	}
+}
+
+func TestDoDoesNotStartAfterDeadline(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	if err := DoWith(ctx, fast, func() error { called = true; return nil }); err == nil || called {
+		t.Fatalf("op ran after cancellation: err=%v called=%v", err, called)
+	}
+}
+
+func TestDoBoundedWithoutDeadline(t *testing.T) {
+	old := MaxElapsed
+	MaxElapsed = 20 * time.Millisecond
+	defer func() { MaxElapsed = old }()
+	err := DoWith(context.Background(), fast, func() error { return &rest.Error{StatusCode: 503} })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected the default bound to stop retries, got %v", err)
 	}
 }
 

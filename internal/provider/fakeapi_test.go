@@ -59,7 +59,11 @@ func (f *fakeAPI) URL() string { return f.srv.URL }
 func (f *fakeAPI) firewall(name string) vps.Firewall {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.firewalls[name]
+	fw, ok := f.firewalls[name]
+	if !ok {
+		f.t.Errorf("fake API has no firewall for VPS %q", name)
+	}
+	return fw
 }
 
 func (f *fakeAPI) countCalls(prefix string) int {

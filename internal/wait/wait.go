@@ -24,16 +24,22 @@ const DefaultInterval = 10 * time.Second
 // non-retryable error, or ctx ends. what describes the wait for error
 // messages, for example `VPS "web-1" to be running`.
 func Until(ctx context.Context, interval time.Duration, what string, check Check) error {
+	if interval <= 0 {
+		interval = DefaultInterval
+	}
 	var last string
+	var lastErr error
 	for {
 		state, done, err := check()
 		switch {
-		case err != nil && !retry.IsRetryable(err):
+		case err != nil && !retry.IsRetryable(err) && !retry.IsServerError(err):
 			return fmt.Errorf("waiting for %s: %w", what, err)
-		case err == nil && done:
+		case err != nil:
+			lastErr = err
+		case done:
 			return nil
-		case err == nil:
-			last = state
+		default:
+			last, lastErr = state, nil
 		}
 
 		t := time.NewTimer(interval)
@@ -42,6 +48,9 @@ func Until(ctx context.Context, interval time.Duration, what string, check Check
 			t.Stop()
 			if last == "" {
 				last = "unknown"
+			}
+			if lastErr != nil {
+				return fmt.Errorf("timed out waiting for %s (last state: %s, last error: %w): %w", what, last, lastErr, ctx.Err())
 			}
 			return fmt.Errorf("timed out waiting for %s (last state: %s): %w", what, last, ctx.Err())
 		case <-t.C:

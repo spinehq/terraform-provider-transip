@@ -4,7 +4,7 @@ page_title: "transip_vps_firewall Resource - transip"
 subcategory: ""
 description: |-
   Manages the firewall of a TransIP VPS.
-  Every change, including adding, removing or editing a rule and enabling or disabling the firewall, is applied in place with a single API call that replaces the whole rule set. The firewall is never destroyed and recreated, so create_before_destroy is unnecessary and there is no moment in which the VPS is unprotected.
+  Adding, removing or editing rules and enabling or disabling the firewall are applied in place with a single API call that replaces the whole rule set. The firewall is never destroyed and recreated for these changes, so create_before_destroy is unnecessary and there is no moment in which the VPS is unprotected. Only changing vps_name replaces the resource: the old VPS's firewall is disabled and cleared, then the new VPS's firewall is set.
   Destroying this resource disables the firewall and removes all rules. Manage each VPS firewall with exactly one transip_vps_firewall resource.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Manages the firewall of a TransIP VPS.
 
-Every change, including adding, removing or editing a rule and enabling or disabling the firewall, is applied in place with a single API call that replaces the whole rule set. The firewall is never destroyed and recreated, so `create_before_destroy` is unnecessary and there is no moment in which the VPS is unprotected.
+Adding, removing or editing rules and enabling or disabling the firewall are applied in place with a single API call that replaces the whole rule set. The firewall is never destroyed and recreated for these changes, so `create_before_destroy` is unnecessary and there is no moment in which the VPS is unprotected. Only changing `vps_name` replaces the resource: the old VPS's firewall is disabled and cleared, then the new VPS's firewall is set.
 
 Destroying this resource disables the firewall and removes all rules. Manage each VPS firewall with exactly one `transip_vps_firewall` resource.
 

@@ -173,6 +173,12 @@ func TestVpsFirewall_vpsGone(t *testing.T) {
 				},
 				RefreshState:       true,
 				ExpectNonEmptyPlan: true,
+				Check: func(s *terraform.State) error {
+					if _, ok := s.RootModule().Resources["transip_vps_firewall.test"]; ok {
+						return fmt.Errorf("firewall of a deleted VPS is still in state")
+					}
+					return nil
+				},
 			},
 		},
 	})
