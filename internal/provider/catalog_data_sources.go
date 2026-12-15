@@ -24,15 +24,26 @@ var (
 	_ datasource.DataSourceWithConfigure = &AvailabilityZonesDataSource{}
 )
 
-// productCategories maps the data source's category names to the API's
-// product groups, in a stable order.
-var productCategories = []string{"vps", "vps_addon", "haip", "big_storage", "block_storage", "private_networks"}
+// productCategories lists the data source's category names, in output order,
+// with the API's product group for each. The validator and Read both use it.
+var productCategories = []struct {
+	name string
+	list func(product.Products) []product.Product
+}{
+	{"vps", func(p product.Products) []product.Product { return p.Vps }},
+	{"vps_addon", func(p product.Products) []product.Product { return p.VpsAddon }},
+	{"haip", func(p product.Products) []product.Product { return p.Haip }},
+	{"big_storage", func(p product.Products) []product.Product { return p.BigStorage }},
+	{"block_storage", func(p product.Products) []product.Product { return p.BlockStorage }},
+	{"private_networks", func(p product.Products) []product.Product { return p.PrivateNetworks }},
+}
 
-func productsByCategory(p product.Products) map[string][]product.Product {
-	return map[string][]product.Product{
-		"vps": p.Vps, "vps_addon": p.VpsAddon, "haip": p.Haip,
-		"big_storage": p.BigStorage, "block_storage": p.BlockStorage, "private_networks": p.PrivateNetworks,
+func productCategoryNames() []string {
+	names := make([]string, len(productCategories))
+	for i, c := range productCategories {
+		names[i] = c.name
 	}
+	return names
 }
 
 // NewProductsDataSource returns the transip_products data source.
@@ -70,7 +81,7 @@ func (d *ProductsDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 				MarkdownDescription: "Only list products in this category: `vps`, `vps_addon`, `haip`, `big_storage`, " +
 					"`block_storage` or `private_networks`. Lists every category when omitted.",
 				Optional:   true,
-				Validators: []validator.String{stringvalidator.OneOf(productCategories...)},
+				Validators: []validator.String{stringvalidator.OneOf(productCategoryNames()...)},
 			},
 			"names": schema.ListAttribute{
 				MarkdownDescription: "Product names, sorted.", Computed: true, ElementType: types.StringType,
@@ -113,13 +124,13 @@ func (d *ProductsDataSource) Read(ctx context.Context, req datasource.ReadReques
 	}
 
 	want := m.Category.ValueString()
-	byCat := productsByCategory(all)
 	m.Products, m.Names = []productModel{}, []string{}
-	for _, cat := range productCategories {
+	for _, c := range productCategories {
+		cat := c.name
 		if want != "" && cat != want {
 			continue
 		}
-		ps := slices.Clone(byCat[cat])
+		ps := slices.Clone(c.list(all))
 		slices.SortFunc(ps, func(a, b product.Product) int { return cmp.Compare(a.Name, b.Name) })
 		for _, p := range ps {
 			m.Products = append(m.Products, productModel{
@@ -165,7 +176,7 @@ func (d *AvailabilityZonesDataSource) Schema(_ context.Context, _ datasource.Sch
 		MarkdownDescription: "Lists the TransIP availability zones, for `transip_vps.availability_zone`.",
 		Attributes: map[string]schema.Attribute{
 			"id":      schema.StringAttribute{MarkdownDescription: "Always `availability_zones`.", Computed: true},
-			"default": schema.StringAttribute{MarkdownDescription: "The name of the default zone.", Computed: true},
+			"default": schema.StringAttribute{MarkdownDescription: "The name of the default zone. Null if TransIP marks none as default.", Computed: true},
 			"names": schema.ListAttribute{
 				MarkdownDescription: "Zone names, sorted.", Computed: true, ElementType: types.StringType,
 			},
@@ -201,7 +212,7 @@ func (d *AvailabilityZonesDataSource) Read(ctx context.Context, _ datasource.Rea
 	slices.SortFunc(zones, func(a, b availabilityzone.AvailabilityZone) int { return cmp.Compare(a.Name, b.Name) })
 
 	m := availabilityZonesModel{
-		ID: types.StringValue("availability_zones"), Default: types.StringValue(""),
+		ID: types.StringValue("availability_zones"), Default: types.StringNull(),
 		Names: []string{}, Zones: []availabilityZoneModel{},
 	}
 	for _, z := range zones {

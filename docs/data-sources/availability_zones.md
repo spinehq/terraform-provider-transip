@@ -26,7 +26,7 @@ output "default_zone" {
 ### Read-Only
 
 - `availability_zones` (Attributes List) The zones, sorted by name. (see [below for nested schema](#nestedatt--availability_zones))
-- `default` (String) The name of the default zone.
+- `default` (String) The name of the default zone. Null if TransIP marks none as default.
 - `id` (String) Always `availability_zones`.
 - `names` (List of String) Zone names, sorted.
 
