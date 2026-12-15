@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -193,22 +194,38 @@ func (r *VpsSnapshotResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	err = wait.Until(ctx, snapshotPollInterval, fmt.Sprintf("snapshot %q of VPS %q to become active", snap.Name, vpsName), func() (string, bool, error) {
-		s, err := repo.GetSnapshotByName(vpsName, snap.Name)
+		var s vps.Snapshot
+		err := retry.Do(ctx, func() error {
+			var err error
+			s, err = repo.GetSnapshotByName(vpsName, snap.Name)
+			return err
+		})
 		if err != nil {
 			return "", false, err
 		}
 		snap = s
 		return string(s.Status), s.Status == vps.SnapshotStatusActive, nil
 	})
-	setSnapshot(&plan, vpsName, snap)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	if err != nil {
+	switch {
+	case err == nil:
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled):
 		// A warning, not an error: an error would taint the resource, and
 		// the next apply would replace a snapshot that is still being made,
 		// stopping the VPS again. status shows the progress on refresh.
 		resp.Diagnostics.AddWarning("Snapshot not active yet", fmt.Sprintf("Snapshot %q of VPS %q exists but is not active "+
 			"yet: %s. It stays in state; run terraform refresh later to see its status.", snap.Name, vpsName, err))
+	case retry.IsNotFound(err):
+		resp.State.RemoveResource(ctx)
+		resp.Diagnostics.AddError("Snapshot disappeared", fmt.Sprintf("Snapshot %q of VPS %q was removed while it was "+
+			"being made: %s. TransIP may have failed to make it; check the VPS in the control panel and apply again.",
+			snap.Name, vpsName, err))
+		return
+	default:
+		resp.Diagnostics.AddError("Unable to read the new snapshot", fmt.Sprintf("Snapshot %q of VPS %q was created, "+
+			"but reading it failed: %s", snap.Name, vpsName, err))
 	}
+	setSnapshot(&plan, vpsName, snap)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *VpsSnapshotResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
