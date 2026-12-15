@@ -5,6 +5,7 @@ subcategory: ""
 description: |-
   Orders and manages a TransIP VPS.
   description, tags and is_customer_locked change in place. A larger product_name upgrades the VPS in place; upgrades are billable and one-way, and a downgrade or any product that TransIP does not offer as an upgrade fails at plan time. Changing the operating system, availability zone or install settings needs a new VPS (new order, all data lost) and fails at plan time unless allow_replace = true.
+  After an import, TransIP does not report the install-only arguments (install_flavour, install_text, hostname, username, ssh_keys). Setting them then is recorded in state only: it neither reconfigures the VPS nor replaces it.
   Creating this resource orders a VPS and destroying it cancels the VPS. Both are billable actions.
 ---
 
@@ -13,6 +14,8 @@ description: |-
 Orders and manages a TransIP VPS.
 
 `description`, `tags` and `is_customer_locked` change in place. A larger `product_name` upgrades the VPS in place; upgrades are billable and one-way, and a downgrade or any product that TransIP does not offer as an upgrade fails at plan time. Changing the operating system, availability zone or install settings needs a new VPS (new order, all data lost) and fails at plan time unless `allow_replace = true`.
+
+After an import, TransIP does not report the install-only arguments (`install_flavour`, `install_text`, `hostname`, `username`, `ssh_keys`). Setting them then is recorded in state only: it neither reconfigures the VPS nor replaces it.
 
 Creating this resource orders a VPS and destroying it cancels the VPS. Both are billable actions.
 

@@ -231,6 +231,8 @@ func (f *fakeAPI) serveVps(w http.ResponseWriter, r *http.Request, parts []strin
 			delete(f.servers, name)
 			delete(f.vpss, name)
 			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
 
 	case len(parts) == 3 && parts[0] == "vps" && parts[2] == "ip-addresses" && f.servers[parts[1]] != nil:

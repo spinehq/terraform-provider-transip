@@ -126,6 +126,9 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 			"VPS in place; upgrades are billable and one-way, and a downgrade or any product that TransIP does not " +
 			"offer as an upgrade fails at plan time. Changing the operating system, availability zone or install " +
 			"settings needs a new VPS (new order, all data lost) and fails at plan time unless `allow_replace = true`.\n\n" +
+			"After an import, TransIP does not report the install-only arguments (`install_flavour`, `install_text`, " +
+			"`hostname`, `username`, `ssh_keys`). Setting them then is recorded in state only: it neither " +
+			"reconfigures the VPS nor replaces it.\n\n" +
 			"Creating this resource orders a VPS and destroying it cancels the VPS. Both are billable actions.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -411,7 +414,9 @@ func (r *VpsResource) Create(ctx context.Context, req resource.CreateRequest, re
 	}
 
 	if err := retry.DoOnce(ctx, func() error { return repo.Order(order) }); err != nil {
-		resp.Diagnostics.AddError("Unable to order VPS", err.Error())
+		resp.Diagnostics.AddError("Unable to order VPS", fmt.Sprintf("%s\n\nIf TransIP placed the order anyway, "+
+			"the new VPS has the description %q. Find its name in the control panel and import it with "+
+			"`terraform import <address> <vps name>`.", err, marker))
 		return
 	}
 
@@ -431,7 +436,8 @@ func (r *VpsResource) Create(ctx context.Context, req resource.CreateRequest, re
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("VPS order did not complete",
-			fmt.Sprintf("%s. The order was placed; if the VPS appears later, import it with the description %q.", err, marker))
+			fmt.Sprintf("%s. The order was placed. When the VPS appears it has the description %q: find its name "+
+				"in the control panel and import it with `terraform import <address> <vps name>`.", err, marker))
 		return
 	}
 
@@ -554,7 +560,8 @@ func (r *VpsResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 	if when == "" {
 		when = gotransip.CancellationTimeImmediately
 	}
-	err := retry.Do(ctx, func() error { return repo.Cancel(name, when) })
+	// DoOnce: after a server error the cancellation may already be accepted.
+	err := retry.DoOnce(ctx, func() error { return repo.Cancel(name, when) })
 	if err != nil && !retry.IsNotFound(err) {
 		resp.Diagnostics.AddError("Unable to cancel VPS", fmt.Sprintf("Cancelling VPS %q failed: %s", name, err))
 	}

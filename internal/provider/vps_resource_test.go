@@ -191,6 +191,8 @@ resource "transip_vps" "test" {
 			},
 		},
 	})
+	api.mu.Lock()
+	defer api.mu.Unlock()
 	if api.cancelled["spinehq-vps1"] != "immediately" {
 		t.Fatalf("expected the old VPS to be cancelled immediately, got %v", api.cancelled)
 	}
@@ -206,6 +208,8 @@ func TestVps_unknownProductFailsAtPlan(t *testing.T) {
 			ExpectError: regexp.MustCompile(`Unknown VPS product`),
 		}},
 	})
+	api.mu.Lock()
+	defer api.mu.Unlock()
 	if len(api.ordered) != 0 {
 		t.Fatal("an order was placed for an unknown product")
 	}
@@ -226,6 +230,12 @@ func TestVps_goneIsRemovedFromState(t *testing.T) {
 				},
 				RefreshState:       true,
 				ExpectNonEmptyPlan: true,
+				Check: func(s *terraform.State) error {
+					if _, ok := s.RootModule().Resources[vpsAddr]; ok {
+						return fmt.Errorf("%s is still in state after the VPS disappeared", vpsAddr)
+					}
+					return nil
+				},
 			},
 		},
 	})
