@@ -51,7 +51,9 @@ type fakeAPI struct {
 	domainCancelled map[string]string
 	taken           map[string]bool
 	nextKeyID       int64
-	calls           []string
+	// snapshots holds each VPS's snapshots; see fakeapi_snapshots_test.go.
+	snapshots map[string][]*fakeSnapshot
+	calls     []string
 	// failNext makes the next N write calls fail with this error message
 	// and HTTP status, to exercise retries.
 	failNext       int
@@ -71,7 +73,7 @@ func newFakeAPI(t *testing.T, vpsNames ...string) *fakeAPI {
 			"vps-bladevps-x1": {"vps-bladevps-x2", "vps-bladevps-x4"},
 			"vps-bladevps-x2": {"vps-bladevps-x4"},
 		},
-		pollsToRun: 2,
+		pollsToRun: 2, snapshots: map[string][]*fakeSnapshot{},
 	}
 	for _, n := range vpsNames {
 		f.vpss[n] = true
@@ -135,7 +137,7 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if f.serveVps(w, r, parts) || f.serveDNS(w, r, parts) || f.serveSSHKeys(w, r, parts) || f.serveDomains(w, r, parts) {
+	if f.serveSnapshots(w, r, parts) || f.serveVps(w, r, parts) || f.serveDNS(w, r, parts) || f.serveSSHKeys(w, r, parts) || f.serveDomains(w, r, parts) {
 		return
 	}
 	switch {
