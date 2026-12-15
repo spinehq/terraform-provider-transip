@@ -17,7 +17,8 @@ import (
 	"github.com/transip/gotransip/v6/rest"
 )
 
-// Policy controls backoff.
+// Policy controls backoff. Zero or negative fields fall back to Default's
+// values, so a zero Policy behaves like Default instead of spinning.
 type Policy struct {
 	// Initial is the first wait between attempts.
 	Initial time.Duration
@@ -52,6 +53,21 @@ var lockedMessages = []string{
 var permanentStatuses = map[int]bool{
 	http.StatusBadRequest: true, http.StatusUnauthorized: true, http.StatusNotFound: true,
 	http.StatusMethodNotAllowed: true, http.StatusUnprocessableEntity: true,
+}
+
+// normalized replaces unusable fields with Default's values.
+func (p Policy) normalized() Policy {
+	d := Policy{Initial: 2 * time.Second, Max: 30 * time.Second, Multiplier: 2}
+	if p.Initial <= 0 {
+		p.Initial = d.Initial
+	}
+	if p.Max < p.Initial {
+		p.Max = max(p.Initial, d.Max)
+	}
+	if p.Multiplier < 1 {
+		p.Multiplier = d.Multiplier
+	}
+	return p
 }
 
 // IsRetryable reports whether err is a transient TransIP API error that is
@@ -121,6 +137,7 @@ func DoWith(ctx context.Context, p Policy, op func() error) error {
 }
 
 func run(ctx context.Context, p Policy, retryable func(error) bool, op func() error) error {
+	p = p.normalized()
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, MaxElapsed)

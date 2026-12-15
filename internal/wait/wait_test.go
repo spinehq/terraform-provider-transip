@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/transip/gotransip/v6/rest"
+
+	"github.com/spinehq/terraform-provider-transip/internal/retry"
 )
 
 func TestUntilReachesTarget(t *testing.T) {
@@ -57,5 +59,28 @@ func TestUntilTimesOutWithLastState(t *testing.T) {
 	})
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "installing") {
 		t.Fatalf("unexpected error %v", err)
+	}
+}
+
+func TestUntilTimesOutWithLastError(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	err := Until(ctx, time.Millisecond, "vps", func() (string, bool, error) {
+		return "", false, &rest.Error{StatusCode: 503, Message: "maintenance window"}
+	})
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "maintenance window") {
+		t.Fatalf("want timeout naming the last error, got %v", err)
+	}
+}
+
+func TestUntilBoundedWithoutDeadline(t *testing.T) {
+	old := retry.MaxElapsed
+	retry.MaxElapsed = 20 * time.Millisecond
+	t.Cleanup(func() { retry.MaxElapsed = old })
+	err := Until(context.Background(), time.Millisecond, "vps", func() (string, bool, error) {
+		return "", false, &rest.Error{StatusCode: 500}
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("want deadline after MaxElapsed, got %v", err)
 	}
 }

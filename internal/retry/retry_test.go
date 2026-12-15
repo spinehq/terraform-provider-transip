@@ -30,6 +30,16 @@ func TestIsRetryable(t *testing.T) {
 		"action running":          {&rest.Error{StatusCode: 406, Message: "VPS 'x' has an action running, no modification is allowed"}, true},
 		"wrapped locked":          {fmt.Errorf("update: %w", &rest.Error{StatusCode: 403, Message: "Vps is locked"}), true},
 		"plain error":             {errors.New("boom"), false},
+		"action is running":       {&rest.Error{StatusCode: 406, Message: "An action is running on this VPS"}, true},
+		"currently locked":        {&rest.Error{StatusCode: 409, Message: "The domain is currently locked"}, true},
+		"in progress":             {&rest.Error{StatusCode: 406, Message: "Upgrade in progress"}, true},
+		"try again later":         {&rest.Error{StatusCode: 403, Message: "Please try again later"}, true},
+		"rate limit":              {&rest.Error{StatusCode: 403, Message: "Rate limit exceeded"}, true},
+		"currently being saved":   {&rest.Error{StatusCode: 409, Message: "DNS is currently being saved"}, true},
+		"case insensitive":        {&rest.Error{StatusCode: 406, Message: "ACTION RUNNING"}, true},
+		"502 is not a lock":       {&rest.Error{StatusCode: 502}, false},
+		"504 is not a lock":       {&rest.Error{StatusCode: 504}, false},
+		"422 echoing a lock word": {&rest.Error{StatusCode: 422, Message: "try again later is not a valid description"}, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -148,5 +158,20 @@ func TestIsNotFound(t *testing.T) {
 	}
 	if IsNotFound(&rest.Error{StatusCode: 400}) {
 		t.Fatal("400 is not not-found")
+	}
+}
+
+func TestZeroPolicyDoesNotSpin(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	calls := 0
+	_ = DoWith(ctx, Policy{}, func() error {
+		calls++
+		return &rest.Error{StatusCode: 429}
+	})
+	// A zero policy falls back to a 2s initial wait, so only one attempt
+	// fits in 50ms. Spinning would make thousands.
+	if calls != 1 {
+		t.Fatalf("zero policy made %d calls in 50ms", calls)
 	}
 }

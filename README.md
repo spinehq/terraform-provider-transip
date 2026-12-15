@@ -6,8 +6,7 @@ and the official [gotransip](https://github.com/transip/gotransip) SDK.
 
 Registry address: [`spinehq/transip`](https://registry.terraform.io/providers/spinehq/transip).
 
-> **Status:** early development. `v0.1.0` ships provider configuration and the
-> `transip_vps` data source. Resources follow in `v0.2.x`.
+> **Status:** early development, building towards the MVP resources in `v0.2.x`.
 
 ## Why another TransIP provider?
 
@@ -139,6 +138,10 @@ end up in [`CHANGELOG.md`](CHANGELOG.md) and decide the next version.
 `main` with the next version and its changelog. Merging that pull request tags the release, and the
 same workflow runs goreleaser to build, sign and publish it to the Terraform Registry. A release can't
 be taken back once the Registry has ingested it, so merge the release pull request deliberately.
+
+release-please needs the repository setting **Settings → Actions → General → Allow GitHub Actions to
+create and approve pull requests**. Without it the workflow fails when it tries to open the release
+pull request.
 
 ## License
 
