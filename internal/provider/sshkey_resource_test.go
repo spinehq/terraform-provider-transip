@@ -19,8 +19,8 @@ import (
 
 const (
 	sshKeyAddr = "transip_sshkey.test"
-	testKeyA   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq0b3V0bW9kZWxzYXJlZnVuYW5kd2VsbHRlc3RlZDE= a@example"
-	testKeyB   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHNlY29uZGtleWZvcnJlcGxhY2VtZW50dGVzdGluZzE= b@example"
+	testKeyA   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIACcyuKrMpJQa8gYYrjgjcOpTsAfOMQCA7MPd3Mol+z5 a@example"
+	testKeyB   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPiAl9OwRVNhxCJlhxlXwJ0vN3T3E68gyCNpjq6dbwOd b@example"
 )
 
 func sshKeyConfig(description, key string) string {
