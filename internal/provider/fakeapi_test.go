@@ -191,6 +191,15 @@ func (f *fakeAPI) vpsObject(name string) *vps.Vps {
 // paths it does not own.
 func (f *fakeAPI) serveVps(w http.ResponseWriter, r *http.Request, parts []string) bool {
 	switch {
+	case len(parts) == 3 && parts[0] == "vps" && parts[2] == "operating-systems" && r.Method == http.MethodGet:
+		// Shaped like the live API: plain Windows reports installFields [],
+		// the others leave it out.
+		writeJSON(w, http.StatusOK, map[string]any{"operatingSystems": []map[string]any{
+			{"name": "ubuntu-24.04", "installFlavours": []string{"installer", "cloudinit"}},
+			{"name": "debian-13", "installFlavours": []string{"installer", "preinstallable", "cloudinit"}},
+			{"name": "WindowsServer2025Standard", "installFlavours": []string{"preinstallable"}, "installFields": []string{}},
+		}})
+
 	case len(parts) == 1 && parts[0] == "products":
 		var ps []map[string]any
 		for i := len(f.products) - 1; i >= 0; i-- { // unsorted on purpose
