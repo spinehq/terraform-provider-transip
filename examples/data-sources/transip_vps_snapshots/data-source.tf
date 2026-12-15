@@ -9,3 +9,7 @@ locals {
   # The list is oldest first, so the last entry is the newest.
   golden_snapshot = length(local.active_golden) > 0 ? local.active_golden[length(local.active_golden) - 1] : null
 }
+
+output "golden_snapshot" {
+  value = local.golden_snapshot
+}

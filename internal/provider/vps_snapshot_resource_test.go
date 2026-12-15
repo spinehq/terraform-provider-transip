@@ -197,3 +197,26 @@ resource "transip_vps_snapshot" "test" {
 		},
 	})
 }
+
+// TestVpsSnapshot_slowSnapshotIsNotTainted checks that a snapshot still
+// being made when the create timeout ends stays in state, untainted, so the
+// next apply doesn't replace it and stop the VPS again.
+func TestVpsSnapshot_slowSnapshotIsNotTainted(t *testing.T) {
+	fastSnapshotPolling(t)
+	api := newFakeAPI(t)
+	api.servers["golden"] = &vps.Vps{Name: "golden"}
+	api.pollsToRun = 1 << 30
+	cfg := snapshotConfig("golden", "base", `  timeouts = { create = "1s" }`)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
+		Steps: []resource.TestStep{
+			{
+				Config: cfg,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(snapshotAddr, tfjsonpath.New("status"), knownvalue.StringExact("creating")),
+				},
+			},
+			{Config: cfg, PlanOnly: true},
+		},
+	})
+}

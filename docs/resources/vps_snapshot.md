@@ -4,14 +4,17 @@ page_title: "transip_vps_snapshot Resource - transip"
 subcategory: ""
 description: |-
   Manages a snapshot of a VPS. A snapshot belongs to its VPS: it can be restored onto other VPSes, but it is removed when the source VPS is cancelled, so keep that VPS for as long as you need the snapshot.
-  Taking a snapshot stops the VPS until the snapshot is made. Set start_vps = false to leave it stopped afterwards, for example for a sysprepped Windows golden image. How many snapshots a VPS can keep depends on its product.
+  Expect the VPS to be stopped while the snapshot is made: the API's shouldStartVps option, set with start_vps, decides whether TransIP starts it again afterwards. Set start_vps = false to leave it stopped, for example for a sysprepped Windows golden image. How many snapshots a VPS can keep depends on its product.
+  If the snapshot is not active before the create timeout, the apply ends with a warning and the snapshot stays in state with its current status, instead of being replaced on the next apply.
 ---
 
 # transip_vps_snapshot (Resource)
 
 Manages a snapshot of a VPS. A snapshot belongs to its VPS: it can be restored onto other VPSes, but it is removed when the source VPS is cancelled, so keep that VPS for as long as you need the snapshot.
 
-**Taking a snapshot stops the VPS** until the snapshot is made. Set `start_vps = false` to leave it stopped afterwards, for example for a sysprepped Windows golden image. How many snapshots a VPS can keep depends on its product.
+**Expect the VPS to be stopped while the snapshot is made:** the API's `shouldStartVps` option, set with `start_vps`, decides whether TransIP starts it again afterwards. Set `start_vps = false` to leave it stopped, for example for a sysprepped Windows golden image. How many snapshots a VPS can keep depends on its product.
+
+If the snapshot is not active before the create timeout, the apply ends with a warning and the snapshot stays in state with its current `status`, instead of being replaced on the next apply.
 
 ## Example Usage
 

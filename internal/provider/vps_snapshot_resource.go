@@ -69,9 +69,12 @@ func (r *VpsSnapshotResource) Schema(ctx context.Context, _ resource.SchemaReque
 		MarkdownDescription: "Manages a snapshot of a VPS. A snapshot belongs to its VPS: it can be restored onto " +
 			"other VPSes, but it is removed when the source VPS is cancelled, so keep that VPS for as long as you need " +
 			"the snapshot.\n\n" +
-			"**Taking a snapshot stops the VPS** until the snapshot is made. Set `start_vps = false` to leave it " +
-			"stopped afterwards, for example for a sysprepped Windows golden image. How many snapshots a VPS can " +
-			"keep depends on its product.",
+			"**Expect the VPS to be stopped while the snapshot is made:** the API's `shouldStartVps` option, set " +
+			"with `start_vps`, decides whether TransIP starts it again afterwards. Set `start_vps = false` to leave it " +
+			"stopped, for example for a sysprepped Windows golden image. How many snapshots a VPS can keep depends " +
+			"on its product.\n\n" +
+			"If the snapshot is not active before the create timeout, the apply ends with a warning and the snapshot " +
+			"stays in state with its current `status`, instead of being replaced on the next apply.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "`<vps_name>/<name>`.", Computed: true, PlanModifiers: keep,
@@ -200,7 +203,11 @@ func (r *VpsSnapshotResource) Create(ctx context.Context, req resource.CreateReq
 	setSnapshot(&plan, vpsName, snap)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	if err != nil {
-		resp.Diagnostics.AddError("Snapshot not ready", err.Error())
+		// A warning, not an error: an error would taint the resource, and
+		// the next apply would replace a snapshot that is still being made,
+		// stopping the VPS again. status shows the progress on refresh.
+		resp.Diagnostics.AddWarning("Snapshot not active yet", fmt.Sprintf("Snapshot %q of VPS %q exists but is not active "+
+			"yet: %s. It stays in state; run terraform refresh later to see its status.", snap.Name, vpsName, err))
 	}
 }
 
