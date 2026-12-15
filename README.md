@@ -12,7 +12,7 @@ and the official [gotransip](https://github.com/transip/gotransip) SDK.
 
 Registry address: [`spinehq/transip`](https://registry.terraform.io/providers/spinehq/transip).
 
-> **Status:** early development, building towards the MVP resources in `v0.2.x`.
+> **Status:** early development. `v0.1.x` ships the MVP resources listed under [Roadmap](#roadmap); schemas may still change before `v1.0.0`.
 
 ## Why another TransIP provider?
 
@@ -27,8 +27,8 @@ This provider is built around updating in place:
   field, and every such case is commented with the API reason.
 - **Safe defaults for billable and one-way operations.** VPS downgrades fail at plan time instead of
   replacing the VPS. Destroying a domain removes it from state unless you opt in to cancellation.
-- **Plugin Framework.** Protocol 6, plan modifiers, import for every resource, and `moved` blocks
-  across providers for migration.
+- **Plugin Framework.** Protocol 6, plan modifiers and import for every resource. `moved` blocks
+  across providers are on the [roadmap](#roadmap).
 - **Unique token labels per run.** The provider requests its own short-lived token with a random
   label on every run and never shares tokens through a cache file, so concurrent runs don't collide.
 
@@ -113,6 +113,9 @@ Known differences so far:
 | provider | `account_name` is optional when you use `access_token` or `demo`. New `demo` option. |
 | provider | No shared token cache file. Each run requests its own token. |
 | `data.transip_vps` | `ipv4_addresses` and `ipv6_addresses` are now filled correctly (the aequitas schema declares `ipv6_address` but writes `ipv6_addresses`). New `uuid` attribute. |
+| `data.transip_domain` | Same arguments. `nameservers` is a list of objects (`hostname`, `ipv4`, `ipv6`) instead of maps; `nameservers[0].hostname` works for both. `registration_date` is now filled (aequitas wrote it to a misspelled key). `authcode` is marked sensitive. New `status`. |
+| `data.transip_domains` | Same `domains` list, now sorted. New optional `tags` filter. |
+| `data.transip_sshkey` | Same lookup arguments. Fails when more than one key matches instead of picking one. `key` matches regardless of surrounding whitespace, and `md5_fingerprint` regardless of case. `creation_date` is now in the schema. |
 | `transip_vps_firewall` | Same arguments. Every change except `vps_name` is in place instead of a replacement. `whitelist = []` is rejected: omit it to allow everyone. Ports and CIDR ranges must be in the canonical form TransIP stores (`"22"`, not `"22-22"`; `10.0.0.0/24`, not `10.0.0.5/24`). A disabled firewall without rules stays in state instead of being planned for re-creation. |
 | `transip_vps` | `description`, `tags` and `is_customer_locked` change in place (aequitas replaced the VPS for `description`). `product_name` upgrades in place; downgrades fail at plan time. `operating_system`, `availability_zone`, `install_text`, `install_flavour`, `hostname`, `username` and `ssh_keys` changes fail at plan time unless `allow_replace = true` (after an import, TransIP does not report the install-only ones, so setting them then changes nothing). `install_text` is plain text that the provider base64-encodes, as in aequitas. `tags` is a settable set. New `hostname`, `username`, `ssh_keys`, `cancellation_time` (default `immediately`, as in aequitas). |
 | `transip_dns_record` | Same arguments and import ID (`domain/type/name`). `name` and `type` now change in place, removing the old entries (aequitas left the old type's entries behind). Content changes add new entries before removing old ones. `domain` must be lower case without a trailing dot (aequitas normalised it silently). Creating a record set that already exists fails and points to `terraform import`, as in aequitas. New type `NAPTR`, and a `timeouts` block. Renaming or retyping onto a record set that already exists fails instead of taking it over. |
@@ -121,6 +124,15 @@ Known differences so far:
 
 For resources, the guide will cover `moved` blocks across providers (Terraform 1.8+) and `import`
 blocks.
+
+## Roadmap
+
+- **v0.1.x:** VPS, VPS firewall, DNS records, SSH keys, domains, and the matching data sources.
+- **Next:** VPS snapshots (`transip_vps_snapshot`, a snapshots data source, and `source_snapshot` on
+  `transip_vps` to build new VPSes from a golden image such as a sysprepped Windows snapshot), and
+  plan-time checks that reject cloud-init-only arguments for operating systems without cloud-init.
+- **Then:** parity with `aequitas/transip` (DNSSEC, nameservers, private networks, OpenStack) and `moved`
+  block support for migration, followed by block storage, HA-IP, reverse DNS and VPS addons.
 
 ## Development
 

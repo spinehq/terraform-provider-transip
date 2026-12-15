@@ -230,6 +230,12 @@ func (p *TransipProvider) Resources(_ context.Context) []func() resource.Resourc
 func (p *TransipProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewVpsDataSource,
+		NewVPSListDataSource,
+		NewProductsDataSource,
+		NewAvailabilityZonesDataSource,
+		NewDomainDataSource,
+		NewDomainsDataSource,
+		NewSSHKeyDataSource,
 	}
 }
 
