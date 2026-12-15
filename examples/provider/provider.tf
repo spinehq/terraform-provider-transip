@@ -7,12 +7,17 @@ terraform {
   }
 }
 
-# Recommended: authenticate with a key pair from the TransIP control panel.
-# Prefer the TRANSIP_ACCOUNT_NAME and TRANSIP_PRIVATE_KEY environment
-# variables over putting the key in configuration.
+# Recommended: authenticate with a key pair from the TransIP control panel,
+# passed through the TRANSIP_ACCOUNT_NAME and TRANSIP_PRIVATE_KEY environment
+# variables, so the provider block stays empty.
+provider "transip" {}
+
+# Or set the key pair in configuration. Explicit arguments take precedence
+# over the environment variables.
 provider "transip" {
+  alias        = "explicit"
   account_name = "example"
-  private_key  = file("~/.config/transip/private.key")
+  private_key  = file(pathexpand("~/.config/transip/private.key"))
 }
 
 # Try the provider without an account, against the TransIP demo account.

@@ -236,7 +236,7 @@ func providerData(raw any, diags *diag.Diagnostics) *ProviderData {
 	pd, ok := raw.(*ProviderData)
 	if !ok {
 		diags.AddError("Unexpected provider data type",
-			fmt.Sprintf("Expected *provider.ProviderData, got %T. Please report this issue to the provider developers.", raw))
+			fmt.Sprintf("Expected *ProviderData, got %T. Please report this issue to the provider developers.", raw))
 		return nil
 	}
 	return pd

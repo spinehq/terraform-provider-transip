@@ -6,8 +6,8 @@ and the official [gotransip](https://github.com/transip/gotransip) SDK.
 
 Registry address: [`spinehq/transip`](https://registry.terraform.io/providers/spinehq/transip).
 
-> **Status:** early development. The first release (`v0.1.0`) ships provider
-> configuration and the `transip_vps` data source. Resources follow in `v0.2.x`.
+> **Status:** early development. The planned first release (`v0.1.0`) will ship
+> provider configuration and the `transip_vps` data source. Resources follow in `v0.2.x`.
 
 ## Why another TransIP provider?
 
@@ -40,9 +40,10 @@ terraform {
 }
 
 provider "transip" {
-  # Or set TRANSIP_ACCOUNT_NAME and TRANSIP_PRIVATE_KEY.
+  # Alternatively, omit both arguments and set TRANSIP_ACCOUNT_NAME and
+  # TRANSIP_PRIVATE_KEY. Explicit arguments take precedence over the environment.
   account_name = "example"
-  private_key  = file("~/.config/transip/private.key")
+  private_key  = file(pathexpand("~/.config/transip/private.key"))
 }
 
 data "transip_vps" "web" {
@@ -88,7 +89,16 @@ configurations migration means changing `source`:
  }
 ```
 
-Then run `terraform init -upgrade` and `terraform plan`. The plan should show no changes. If it shows a
+Existing state still records `registry.terraform.io/aequitas/transip` as the provider of every
+resource, so point it at the new provider before planning:
+
+```shell
+terraform init -upgrade
+terraform state replace-provider registry.terraform.io/aequitas/transip registry.terraform.io/spinehq/transip
+terraform plan
+```
+
+`replace-provider` writes a state backup first. The plan should show no changes. If it shows a
 replacement, stop and open an issue.
 
 Known differences so far:

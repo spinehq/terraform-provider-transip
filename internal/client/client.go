@@ -64,6 +64,12 @@ func New(cfg Config) (repository.Client, error) {
 		mode = gotransip.APIModeReadOnly
 	}
 
+	// The provider validates this with friendly diagnostics; this guard
+	// makes sure no other caller can silently get a different account.
+	if (cfg.Demo && (cfg.AccessToken != "" || cfg.PrivateKey != "")) || (cfg.AccessToken != "" && cfg.PrivateKey != "") {
+		return nil, errors.New("configure exactly one TransIP authentication method: private_key, access_token or demo")
+	}
+
 	switch {
 	case cfg.Demo:
 		c := gotransip.DemoClientConfiguration

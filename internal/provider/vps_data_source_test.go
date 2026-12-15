@@ -96,8 +96,9 @@ data "transip_vps" "test" {
 	})
 }
 
-// demoVpsName returns the name of the first VPS in the TransIP demo account,
-// so the acceptance test does not depend on a hard-coded demo name.
+// demoVpsName returns TRANSIP_ACC_VPS_NAME, or else the first VPS in the
+// TransIP demo account. As of December 2026 the demo account has no VPS, so
+// without TRANSIP_ACC_VPS_NAME this test skips; demoNotFound covers the API.
 func demoVpsName(t *testing.T) string {
 	t.Helper()
 	if name := os.Getenv("TRANSIP_ACC_VPS_NAME"); name != "" {
@@ -167,6 +168,33 @@ data "transip_vps" "test" {
 }
 `,
 				ExpectError: regexp.MustCompile(`VPS with name 'missing' not found`),
+			},
+		},
+	})
+}
+
+// TestAccVpsDataSource_demoNotFound always runs against the real API: the
+// demo account has no VPS, so this is what proves authentication and the
+// request path work end to end.
+func TestAccVpsDataSource_demoNotFound(t *testing.T) {
+	if os.Getenv(resource.EnvTfAcc) == "" {
+		t.Skipf("set %s=1 to run acceptance tests", resource.EnvTfAcc)
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: `
+provider "transip" {
+  demo = true
+}
+
+data "transip_vps" "test" {
+  name = "spinehq-acc-does-not-exist"
+}
+`,
+				ExpectError: regexp.MustCompile(`(?i)Unable to read VPS(.|\n)*not found`),
 			},
 		},
 	})

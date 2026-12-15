@@ -15,8 +15,8 @@ import (
 	"github.com/spinehq/terraform-provider-transip/internal/client"
 )
 
-// testAccProtoV6ProviderFactories runs the real provider. Acceptance tests
-// configure it with demo = true unless TransIP credentials are set.
+// testAccProtoV6ProviderFactories runs the real provider. Each acceptance
+// test chooses its authentication in its provider block.
 var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"transip": providerserver.NewProtocol6WithError(New("test")()),
 }

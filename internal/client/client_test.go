@@ -219,6 +219,12 @@ func TestConfigErrors(t *testing.T) {
 		"garbage key": {
 			Config{AccountName: "acme", PrivateKey: "nope"}, "not PEM encoded",
 		},
+		"token and key": {
+			Config{AccessToken: "secret-not-a-jwt", AccountName: "acme", PrivateKey: pemKey}, "exactly one",
+		},
+		"demo and token": {
+			Config{Demo: true, AccessToken: "secret-not-a-jwt"}, "exactly one",
+		},
 		"bad token": {
 			Config{AccessToken: "secret-not-a-jwt"}, "not a valid TransIP token",
 		},
