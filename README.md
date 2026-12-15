@@ -1,0 +1,137 @@
+# Terraform provider for TransIP
+
+A Terraform and OpenTofu provider for [TransIP](https://www.transip.nl), built on the
+[Terraform Plugin Framework](https://developer.hashicorp.com/terraform/plugin/framework)
+and the official [gotransip](https://github.com/transip/gotransip) SDK.
+
+Registry address: [`spinehq/transip`](https://registry.terraform.io/providers/spinehq/transip).
+
+> **Status:** early development. `v0.1.0` ships provider configuration and the
+> `transip_vps` data source. Resources follow in `v0.2.x`.
+
+## Why another TransIP provider?
+
+The community provider [`aequitas/transip`](https://github.com/aequitas/terraform-provider-transip)
+did a lot of good groundwork, but it is built on Terraform Plugin SDK v1, which reached end of
+life in 2021, and most VPS and firewall attributes force replacement. Changing a single firewall
+rule destroys and recreates the firewall, and changing a VPS product destroys the VPS.
+
+This provider is built around updating in place:
+
+- **In-place updates.** `RequiresReplace` is used only where the TransIP API truly cannot update a
+  field, and every such case is commented with the API reason.
+- **Safe defaults for billable and one-way operations.** VPS downgrades fail at plan time instead of
+  replacing the VPS. Destroying a domain removes it from state unless you opt in to cancellation.
+- **Plugin Framework.** Protocol 6, plan modifiers, import for every resource, and `moved` blocks
+  across providers for migration.
+- **Unique token labels per run.** The provider requests its own short-lived token with a random
+  label on every run and never shares tokens through a cache file, so concurrent runs don't collide.
+
+## Usage
+
+```terraform
+terraform {
+  required_providers {
+    transip = {
+      source  = "spinehq/transip"
+      version = "~> 0.1"
+    }
+  }
+}
+
+provider "transip" {
+  # Alternatively, omit both arguments and set TRANSIP_ACCOUNT_NAME and
+  # TRANSIP_PRIVATE_KEY. Explicit arguments take precedence over the environment.
+  account_name = "example"
+  private_key  = file(pathexpand("~/.config/transip/private.key"))
+}
+
+data "transip_vps" "web" {
+  name = "example-vps"
+}
+```
+
+### Authentication
+
+Use exactly one of these:
+
+| Method | Configuration | Environment |
+| --- | --- | --- |
+| Key pair (recommended) | `account_name`, `private_key` | `TRANSIP_ACCOUNT_NAME`, `TRANSIP_PRIVATE_KEY` |
+| Pre-generated token | `access_token` | `TRANSIP_ACCESS_TOKEN` |
+| TransIP demo account | `demo = true` | `TRANSIP_DEMO=1` |
+
+`read_only` (`TRANSIP_READ_ONLY`) requests read-only tokens. `test_mode` (`TRANSIP_TEST_MODE`) uses
+TransIP API test mode, where changes are validated but never executed.
+
+With a key pair, the provider requests a one-hour token labelled
+`terraform-spinehq-<timestamp>-<random>` and refreshes it before it expires. Generate the key pair in
+the TransIP control panel under *Account > API*. If you whitelist IP addresses there, the provider still
+requests tokens that are valid from any address, because CI runners rarely have a fixed egress IP.
+
+See the [provider documentation](docs/index.md) for every option.
+
+## Migrating from aequitas/transip
+
+> This guide grows with every resource. It is a stub until `v0.2.0`.
+
+Resource and attribute names follow `aequitas/transip` wherever that is sensible, so for most
+configurations migration means changing `source`:
+
+```diff
+ terraform {
+   required_providers {
+     transip = {
+-      source = "aequitas/transip"
++      source = "spinehq/transip"
+     }
+   }
+ }
+```
+
+Existing state still records `registry.terraform.io/aequitas/transip` as the provider of every
+resource, so point it at the new provider before planning:
+
+```shell
+terraform init -upgrade
+terraform state replace-provider registry.terraform.io/aequitas/transip registry.terraform.io/spinehq/transip
+terraform plan
+```
+
+`replace-provider` writes a state backup first. The plan should show no changes. If it shows a
+replacement, stop and open an issue.
+
+Known differences so far:
+
+| Object | Difference |
+| --- | --- |
+| provider | `account_name` is optional when you use `access_token` or `demo`. New `demo` option. |
+| provider | No shared token cache file. Each run requests its own token. |
+| `data.transip_vps` | `ipv4_addresses` and `ipv6_addresses` are now filled correctly (the aequitas schema declares `ipv6_address` but writes `ipv6_addresses`). New `uuid` attribute. |
+
+For resources, the guide will cover `moved` blocks across providers (Terraform 1.8+) and `import`
+blocks.
+
+## Development
+
+Requirements: Go (see `go.mod`), Terraform 1.16+ for tests, and
+[golangci-lint](https://golangci-lint.run) v2.
+
+```shell
+make build          # go build
+make lint           # golangci-lint
+make test           # unit tests (some drive the Terraform CLI against a local fake API)
+make testacc        # acceptance tests against the TransIP demo account
+make generate       # format examples and regenerate docs/ with tfplugindocs
+```
+
+Acceptance tests use the TransIP demo account by default. Any test that orders, upgrades or cancels a
+billable resource is also gated by `TRANSIP_ACC_BILLABLE=1` and runs against your own account.
+Don't set it unless you mean to pay for what the test creates.
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org). User-visible changes go in
+[`CHANGELOG.md`](CHANGELOG.md).
+
+## License
+
+[MPL-2.0](LICENSE). Copyright (c) Spine HQ.
