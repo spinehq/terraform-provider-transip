@@ -221,6 +221,7 @@ func (p *TransipProvider) Resources(_ context.Context) []func() resource.Resourc
 	return []func() resource.Resource{
 		NewVpsFirewallResource,
 		NewVpsResource,
+		NewDNSRecordResource,
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/transip/gotransip/v6/domain"
 	"github.com/transip/gotransip/v6/vps"
 
 	"github.com/spinehq/terraform-provider-transip/internal/retry"
@@ -39,6 +40,7 @@ type fakeAPI struct {
 	ordered    []vps.Order
 	cancelled  map[string]string
 	nextID     int
+	dns        map[string][]domain.DNSEntry
 	calls      []string
 	// failNext makes the next N write calls fail with this error message
 	// and HTTP status, to exercise retries.
@@ -52,7 +54,7 @@ func newFakeAPI(t *testing.T, vpsNames ...string) *fakeAPI {
 	t.Helper()
 	f := &fakeAPI{
 		t: t, vpss: map[string]bool{}, firewalls: map[string]vps.Firewall{},
-		servers: map[string]*vps.Vps{}, pending: map[string]int{}, cancelled: map[string]string{},
+		servers: map[string]*vps.Vps{}, dns: map[string][]domain.DNSEntry{}, pending: map[string]int{}, cancelled: map[string]string{},
 		products: []string{"vps-bladevps-x1", "vps-bladevps-x2", "vps-bladevps-x4"},
 		upgrades: map[string][]string{
 			"vps-bladevps-x1": {"vps-bladevps-x2", "vps-bladevps-x4"},
@@ -122,7 +124,7 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if f.serveVps(w, r, parts) {
+	if f.serveVps(w, r, parts) || f.serveDNS(w, r, parts) {
 		return
 	}
 	switch {
@@ -270,6 +272,50 @@ func (f *fakeAPI) serveVps(w http.ResponseWriter, r *http.Request, parts []strin
 
 	default:
 		return false
+	}
+	return true
+}
+
+// serveDNS handles /domains/{name}/dns for domains registered in f.dns.
+func (f *fakeAPI) serveDNS(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	if len(parts) != 3 || parts[0] != "domains" || parts[2] != "dns" {
+		return false
+	}
+	name := parts[1]
+	entries, ok := f.dns[name]
+	if !ok {
+		notFound(w, "Domain '"+name+"'")
+		return true
+	}
+	var body struct {
+		Entry domain.DNSEntry `json:"dnsEntry"`
+	}
+	if r.Method != http.MethodGet {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return true
+		}
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"dnsEntries": entries})
+	case http.MethodPost:
+		for _, e := range entries {
+			if e.Name == body.Entry.Name && e.Type == body.Entry.Type && e.Content == body.Entry.Content {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Entry already exists"})
+				return true
+			}
+		}
+		f.dns[name] = append(entries, body.Entry)
+		w.WriteHeader(http.StatusCreated)
+	case http.MethodDelete:
+		i := slices.Index(entries, body.Entry)
+		if i < 0 {
+			notFound(w, "DNS entry")
+			return true
+		}
+		f.dns[name] = slices.Delete(slices.Clone(entries), i, i+1)
+		w.WriteHeader(http.StatusNoContent)
 	}
 	return true
 }
