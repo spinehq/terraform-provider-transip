@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,7 +29,17 @@ type fakeAPI struct {
 	mu        sync.Mutex
 	vpss      map[string]bool
 	firewalls map[string]vps.Firewall
-	calls     []string
+	// servers holds full VPS objects for transip_vps tests. pollsToRun is
+	// how many GETs a newly ordered or upgraded VPS stays "installing".
+	servers    map[string]*vps.Vps
+	upgrades   map[string][]string // product -> products it can upgrade to
+	products   []string
+	pollsToRun int
+	pending    map[string]int
+	ordered    []vps.Order
+	cancelled  map[string]string
+	nextID     int
+	calls      []string
 	// failNext makes the next N write calls fail with this error message
 	// and HTTP status, to exercise retries.
 	failNext       int
@@ -38,7 +50,16 @@ type fakeAPI struct {
 
 func newFakeAPI(t *testing.T, vpsNames ...string) *fakeAPI {
 	t.Helper()
-	f := &fakeAPI{t: t, vpss: map[string]bool{}, firewalls: map[string]vps.Firewall{}}
+	f := &fakeAPI{
+		t: t, vpss: map[string]bool{}, firewalls: map[string]vps.Firewall{},
+		servers: map[string]*vps.Vps{}, pending: map[string]int{}, cancelled: map[string]string{},
+		products: []string{"vps-bladevps-x1", "vps-bladevps-x2", "vps-bladevps-x4"},
+		upgrades: map[string][]string{
+			"vps-bladevps-x1": {"vps-bladevps-x2", "vps-bladevps-x4"},
+			"vps-bladevps-x2": {"vps-bladevps-x4"},
+		},
+		pollsToRun: 2,
+	}
 	for _, n := range vpsNames {
 		f.vpss[n] = true
 		f.firewalls[n] = vps.Firewall{IsEnabled: false, RuleSet: []vps.FirewallRule{}}
@@ -101,6 +122,9 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if f.serveVps(w, r, parts) {
+		return
+	}
 	switch {
 	case len(parts) == 3 && parts[0] == "vps" && parts[2] == "firewall":
 		name := parts[1]
@@ -130,4 +154,122 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		notFound(w, r.URL.Path)
 	}
+}
+
+func (f *fakeAPI) vpsObject(name string) *vps.Vps {
+	v := f.servers[name]
+	if n := f.pending[name]; n > 0 {
+		f.pending[name] = n - 1
+		v.Status = vps.VpsStatusInstalling
+		v.IsLocked = true
+	} else {
+		v.Status = vps.VpsStatusRunning
+		v.IsLocked = false
+	}
+	return v
+}
+
+// serveVps handles the endpoints transip_vps uses. It returns false for
+// paths it does not own.
+func (f *fakeAPI) serveVps(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	switch {
+	case len(parts) == 1 && parts[0] == "products":
+		var ps []map[string]string
+		for _, p := range f.products {
+			ps = append(ps, map[string]string{"name": p})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"products": map[string]any{"vps": ps}})
+
+	case len(parts) == 1 && parts[0] == "vps" && r.Method == http.MethodGet:
+		list := []vps.Vps{}
+		for name := range f.servers {
+			list = append(list, *f.vpsObject(name))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"vpss": list})
+
+	case len(parts) == 1 && parts[0] == "vps" && r.Method == http.MethodPost:
+		var o vps.Order
+		if err := json.NewDecoder(r.Body).Decode(&o); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return true
+		}
+		f.ordered = append(f.ordered, o)
+		f.nextID++
+		name := "spinehq-vps" + strconv.Itoa(f.nextID)
+		f.servers[name] = &vps.Vps{
+			Name: name, UUID: "uuid-" + name, Description: o.Description, ProductName: o.ProductName,
+			OperatingSystem: o.OperatingSystem, AvailabilityZone: o.AvailabilityZone, CPUs: 1,
+			DiskSize: 157286400, MemorySize: 2097152, IPAddress: "37.97.254." + strconv.Itoa(f.nextID),
+			MacAddress: "52:54:00:00:00:0" + strconv.Itoa(f.nextID),
+		}
+		f.vpss[name] = true
+		f.pending[name] = f.pollsToRun
+		w.WriteHeader(http.StatusCreated)
+
+	case len(parts) == 2 && parts[0] == "vps" && f.servers[parts[1]] != nil:
+		name := parts[1]
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(w, http.StatusOK, map[string]any{"vps": f.vpsObject(name)})
+		case http.MethodPut:
+			var body struct {
+				Vps vps.Vps `json:"vps"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return true
+			}
+			v := f.servers[name]
+			v.Description, v.Tags, v.IsCustomerLocked = body.Vps.Description, body.Vps.Tags, body.Vps.IsCustomerLocked
+			w.WriteHeader(http.StatusNoContent)
+		case http.MethodDelete:
+			var body struct {
+				EndTime string `json:"endTime"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			f.cancelled[name] = body.EndTime
+			delete(f.servers, name)
+			delete(f.vpss, name)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+
+	case len(parts) == 3 && parts[0] == "vps" && parts[2] == "ip-addresses" && f.servers[parts[1]] != nil:
+		writeJSON(w, http.StatusOK, map[string]any{"ipAddresses": []map[string]string{
+			{"address": f.servers[parts[1]].IPAddress}, {"address": "2a01:7c8::" + strconv.Itoa(len(parts[1]))},
+		}})
+
+	case len(parts) == 3 && parts[0] == "vps" && parts[2] == "upgrades" && f.servers[parts[1]] != nil:
+		v := f.servers[parts[1]]
+		switch r.Method {
+		case http.MethodGet:
+			var ps []map[string]string
+			for _, p := range f.upgrades[v.ProductName] {
+				ps = append(ps, map[string]string{"name": p})
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"upgrades": ps})
+		case http.MethodPost:
+			if v.IsCustomerLocked {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "VPS is customer locked"})
+				return true
+			}
+			var body struct {
+				ProductName string `json:"productName"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if !slices.Contains(f.upgrades[v.ProductName], body.ProductName) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not an upgrade"})
+				return true
+			}
+			v.ProductName = body.ProductName
+			v.CPUs *= 2
+			f.pending[parts[1]] = f.pollsToRun
+			w.WriteHeader(http.StatusCreated)
+		}
+
+	default:
+		return false
+	}
+	return true
 }
