@@ -130,8 +130,15 @@ Acceptance tests use the TransIP demo account by default. Any test that orders, 
 billable resource is also gated by `TRANSIP_ACC_BILLABLE=1` and runs against your own account.
 Don't set it unless you mean to pay for what the test creates.
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org). User-visible changes go in
-[`CHANGELOG.md`](CHANGELOG.md).
+Commits follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` and `fix:` commits
+end up in [`CHANGELOG.md`](CHANGELOG.md) and decide the next version.
+
+### Releasing
+
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request open on
+`main` with the next version and its changelog. Merging that pull request tags the release, and the
+same workflow runs goreleaser to build, sign and publish it to the Terraform Registry. A release can't
+be taken back once the Registry has ingested it, so merge the release pull request deliberately.
 
 ## License
 
