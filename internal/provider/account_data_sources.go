@@ -25,7 +25,7 @@ import (
 )
 
 var (
-	_ datasource.DataSourceWithConfigure        = &VpssDataSource{}
+	_ datasource.DataSourceWithConfigure        = &VPSListDataSource{}
 	_ datasource.DataSourceWithConfigure        = &DomainDataSource{}
 	_ datasource.DataSourceWithConfigure        = &DomainsDataSource{}
 	_ datasource.DataSourceWithConfigure        = &SSHKeyDataSource{}
@@ -55,19 +55,19 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// ---- transip_vpss ----
+// ---- transip_vps_list ----
 
-// NewVpssDataSource returns the transip_vpss data source.
-func NewVpssDataSource() datasource.DataSource { return &VpssDataSource{} }
+// NewVPSListDataSource returns the transip_vps_list data source.
+func NewVPSListDataSource() datasource.DataSource { return &VPSListDataSource{} }
 
-// VpssDataSource lists the VPSs in the account.
-type VpssDataSource struct{ data *ProviderData }
+// VPSListDataSource lists the VPSs in the account.
+type VPSListDataSource struct{ data *ProviderData }
 
-type vpssModel struct {
+type vpsListModel struct {
 	ID    types.String `tfsdk:"id"`
 	Tags  []string     `tfsdk:"tags"`
 	Names []string     `tfsdk:"names"`
-	Vpss  []vpsSummary `tfsdk:"vpss"`
+	Items []vpsSummary `tfsdk:"items"`
 }
 
 type vpsSummary struct {
@@ -83,11 +83,11 @@ type vpsSummary struct {
 	Tags             []string `tfsdk:"tags"`
 }
 
-func (d *VpssDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_vpss"
+func (d *VPSListDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_vps_list"
 }
 
-func (d *VpssDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+func (d *VPSListDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	str := func(desc string) schema.StringAttribute {
 		return schema.StringAttribute{MarkdownDescription: desc, Computed: true}
 	}
@@ -98,7 +98,7 @@ func (d *VpssDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 			"id":    str("`all`, or the tag filter."),
 			"tags":  tagsAttribute("VPSs"),
 			"names": schema.ListAttribute{MarkdownDescription: "VPS names, sorted.", Computed: true, ElementType: types.StringType},
-			"vpss": schema.ListNestedAttribute{
+			"items": schema.ListNestedAttribute{
 				MarkdownDescription: "The VPSs, sorted by name.",
 				Computed:            true,
 				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
@@ -118,12 +118,12 @@ func (d *VpssDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 	}
 }
 
-func (d *VpssDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+func (d *VPSListDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	d.data = providerData(req.ProviderData, &resp.Diagnostics)
 }
 
-func (d *VpssDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	var m vpssModel
+func (d *VPSListDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var m vpsListModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -146,10 +146,10 @@ func (d *VpssDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	slices.SortFunc(all, func(a, b vps.Vps) int { return cmp.Compare(a.Name, b.Name) })
 
 	m.ID = tagsID(m.Tags)
-	m.Names, m.Vpss = []string{}, []vpsSummary{}
+	m.Names, m.Items = []string{}, []vpsSummary{}
 	for _, v := range all {
 		m.Names = append(m.Names, v.Name)
-		m.Vpss = append(m.Vpss, vpsSummary{
+		m.Items = append(m.Items, vpsSummary{
 			Name: v.Name, UUID: v.UUID, Description: v.Description, ProductName: v.ProductName,
 			OperatingSystem: v.OperatingSystem, Status: string(v.Status), IPAddress: v.IPAddress,
 			AvailabilityZone: v.AvailabilityZone, IsCustomerLocked: v.IsCustomerLocked, Tags: nonNil(v.Tags),

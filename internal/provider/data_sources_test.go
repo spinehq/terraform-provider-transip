@@ -54,7 +54,7 @@ data "transip_availability_zones" "all" {}
 	})
 }
 
-func TestVpssDataSource(t *testing.T) {
+func TestVPSListDataSource(t *testing.T) {
 	api := newFakeAPI(t)
 	api.servers["web-2"] = &vps.Vps{Name: "web-2", ProductName: "vps-bladevps-x1", Tags: []string{"web", "prod"}}
 	api.servers["web-1"] = &vps.Vps{Name: "web-1", ProductName: "vps-bladevps-x2", Tags: []string{"web"}}
@@ -63,18 +63,18 @@ func TestVpssDataSource(t *testing.T) {
 		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
 		Steps: []resource.TestStep{{
 			Config: firewallProvider + `
-data "transip_vpss" "all" {}
-data "transip_vpss" "web" {
+data "transip_vps_list" "all" {}
+data "transip_vps_list" "web" {
   tags = ["web"]
 }
 `,
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue("data.transip_vpss.all", tfjsonpath.New("names"), strs("db-1", "web-1", "web-2")),
-				statecheck.ExpectKnownValue("data.transip_vpss.all", tfjsonpath.New("vpss").AtSliceIndex(0).AtMapKey("tags"), strs()),
-				statecheck.ExpectKnownValue("data.transip_vpss.web", tfjsonpath.New("names"), strs("web-1", "web-2")),
-				statecheck.ExpectKnownValue("data.transip_vpss.web", tfjsonpath.New("vpss").AtSliceIndex(1).AtMapKey("product_name"),
+				statecheck.ExpectKnownValue("data.transip_vps_list.all", tfjsonpath.New("names"), strs("db-1", "web-1", "web-2")),
+				statecheck.ExpectKnownValue("data.transip_vps_list.all", tfjsonpath.New("items").AtSliceIndex(0).AtMapKey("tags"), strs()),
+				statecheck.ExpectKnownValue("data.transip_vps_list.web", tfjsonpath.New("names"), strs("web-1", "web-2")),
+				statecheck.ExpectKnownValue("data.transip_vps_list.web", tfjsonpath.New("items").AtSliceIndex(1).AtMapKey("product_name"),
 					knownvalue.StringExact("vps-bladevps-x1")),
-				statecheck.ExpectKnownValue("data.transip_vpss.web", tfjsonpath.New("id"), knownvalue.StringExact("tags:web")),
+				statecheck.ExpectKnownValue("data.transip_vps_list.web", tfjsonpath.New("id"), knownvalue.StringExact("tags:web")),
 			},
 		}},
 	})
@@ -179,7 +179,7 @@ data "transip_products" "vps" {
   category = "vps"
 }
 data "transip_availability_zones" "all" {}
-data "transip_vpss" "all" {}
+data "transip_vps_list" "all" {}
 data "transip_domains" "all" {}
 data "transip_domain" "first" {
   count = length(data.transip_domains.all.domains) > 0 ? 1 : 0
@@ -190,7 +190,7 @@ data "transip_domain" "first" {
 				resource.TestCheckResourceAttrWith("data.transip_products.vps", "names.#", nonZero),
 				resource.TestCheckResourceAttrWith("data.transip_availability_zones.all", "names.#", nonZero),
 				resource.TestCheckResourceAttrSet("data.transip_availability_zones.all", "default"),
-				resource.TestCheckResourceAttrSet("data.transip_vpss.all", "names.#"),
+				resource.TestCheckResourceAttrSet("data.transip_vps_list.all", "names.#"),
 			),
 		}},
 	})
