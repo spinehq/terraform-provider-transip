@@ -224,6 +224,7 @@ func (p *TransipProvider) Resources(_ context.Context) []func() resource.Resourc
 		NewDNSRecordResource,
 		NewSSHKeyResource,
 		NewDomainResource,
+		NewVpsSnapshotResource,
 	}
 }
 
@@ -236,6 +237,7 @@ func (p *TransipProvider) DataSources(_ context.Context) []func() datasource.Dat
 		NewDomainDataSource,
 		NewDomainsDataSource,
 		NewSSHKeyDataSource,
+		NewVpsSnapshotsDataSource,
 	}
 }
 
