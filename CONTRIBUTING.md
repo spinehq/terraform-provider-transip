@@ -63,8 +63,7 @@ the provider block to work against the TransIP demo account without credentials 
 
 ## Tests
 
-There are three kinds of test. CI runs the first two on every pull request that changes more than
-`README.md` or `CHANGELOG.md`.
+There are three kinds of test, and CI runs the first two on every pull request.
 
 1. **Unit tests** (`make test`) run offline. Many of them start a local fake of the TransIP API, so
    resource logic is tested end to end without touching a real account. Every change needs unit tests.

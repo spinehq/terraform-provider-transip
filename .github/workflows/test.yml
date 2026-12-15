@@ -2,17 +2,13 @@
 # checks, and acceptance tests against the TransIP demo account.
 name: Tests
 
+# No paths-ignore: the build, unit and docs jobs are required status checks on
+# main, and a required check that never runs blocks the pull request.
 on:
   pull_request:
-    paths-ignore:
-      - 'README.md'
-      - 'CHANGELOG.md'
   push:
     branches:
       - main
-    paths-ignore:
-      - 'README.md'
-      - 'CHANGELOG.md'
 
 permissions:
   contents: read
