@@ -13,6 +13,10 @@ Report it privately through GitHub:
 [**Report a vulnerability**](https://github.com/spinehq/terraform-provider-transip/security/advisories/new)
 (the *Security* tab, then *Report a vulnerability*). Only the maintainers can see the report.
 
+If that button is not available, contact the maintainer, [@dechaunb](https://github.com/dechaunb),
+privately through the contact details on their GitHub profile and ask for a private channel. Don't
+include vulnerability details in the first message.
+
 Please include:
 
 - the provider version and Terraform or OpenTofu version
@@ -38,7 +42,10 @@ Out of scope:
 - vulnerabilities in the TransIP API or control panel itself. Report those to TransIP.
 - vulnerabilities in Terraform, OpenTofu or the `gotransip` SDK. Report those upstream (we're happy to
   help coordinate if the provider is affected).
-- secrets in Terraform state. State always holds sensitive values; protect it with an encrypted backend.
+- sensitive values that Terraform state is expected to hold, such as attributes marked sensitive or
+  values you pass in yourself. State always holds these; protect it with an encrypted backend. The
+  provider writing its own credentials (private key or access token) into state, logs or output is in
+  scope.
 
 ## Handling credentials safely
 

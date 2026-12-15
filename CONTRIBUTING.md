@@ -63,17 +63,22 @@ the provider block to work against the TransIP demo account without credentials 
 
 ## Tests
 
-There are three kinds of test, and CI runs the first two on every pull request.
+There are three kinds of test. CI runs the first two on every pull request that changes more than
+`README.md` or `CHANGELOG.md`.
 
 1. **Unit tests** (`make test`) run offline. Many of them start a local fake of the TransIP API, so
    resource logic is tested end to end without touching a real account. Every change needs unit tests.
-2. **Acceptance tests against the demo account** (`make testacc`, tests named `TestAcc*`) run against
-   the public TransIP demo account (`demo = true`). The demo account is free, needs no credentials and
-   cannot change anything real. CI runs these against every supported Terraform version.
+2. **Acceptance tests against the demo account** (`TestAcc*` tests whose configuration sets
+   `demo = true`) run against the public TransIP demo account. The demo account is free, needs no
+   credentials and cannot change anything real. CI runs these against every supported Terraform version.
 3. **Acceptance tests against your own account** need real credentials (`TRANSIP_ACCOUNT_NAME` and
    `TRANSIP_PRIVATE_KEY`) and extra environment variables that name the objects they may touch, such as
    `TRANSIP_ACC_VPS_NAME` or `TRANSIP_ACC_FIREWALL_VPS_NAME`. Each such test skips itself, with a message
    naming what it needs, unless those variables are set. CI never runs them.
+
+`make testacc` runs every `TestAcc*` test, so it runs tiers 2 and 3 together. With only `TF_ACC=1` set,
+the tier 3 tests skip themselves. Once you export your own credentials and a `TRANSIP_ACC_*` object
+name, they change that real object, so point them at a VPS or domain that exists only for testing.
 
 ### Billable tests
 
@@ -88,7 +93,7 @@ product upgrade, a domain). These are gated a second time by `TRANSIP_ACC_BILLAB
 - Maintainers do not expect contributors to run billable tests. If your change needs one, say so in the
   pull request and a maintainer decides whether to run it.
 
-When you add a test that creates a billable resource, gate it the same way the existing ones do:
+When you add a test that creates a billable resource, use this gate:
 
 ```go
 if os.Getenv(resource.EnvTfAcc) == "" || os.Getenv("TRANSIP_ACC_BILLABLE") != "1" {
@@ -133,8 +138,9 @@ write [`CHANGELOG.md`](CHANGELOG.md), so the type matters:
 
 | Type | Use for | Release effect |
 | --- | --- | --- |
-| `feat:` | A new resource, data source, attribute or behaviour | Minor version, listed under Features |
-| `fix:` | A bug fix | Patch version, listed under Bug Fixes |
+| `feat:` | A new resource, data source, attribute or behaviour | Minor version (while below 1.0), listed under Added |
+| `fix:` | A bug fix | Patch version, listed under Fixed |
+| `deps:` | Go module updates (Dependabot uses this) | Patch version, listed under Dependencies |
 | `docs:` | Documentation only | None |
 | `test:`, `refactor:`, `chore:`, `ci:`, `build:` | Everything else | None |
 

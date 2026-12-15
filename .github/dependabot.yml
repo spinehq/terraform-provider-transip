@@ -1,9 +1,10 @@
 # Dependabot keeps Go modules and pinned GitHub Actions up to date.
 # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 #
-# Commit messages use the chore(deps) prefix so they follow Conventional
-# Commits without triggering a release on their own; release-please picks
-# them up with the next feat or fix.
+# Commit prefixes match the changelog types in release-please-config.json:
+# Go module updates use "deps" (they ship in the provider binary, so they are
+# listed under Dependencies and lead to a patch release), while GitHub Actions
+# updates use the hidden "chore(deps)" type because they don't affect users.
 version: 2
 updates:
   - package-ecosystem: "gomod"
@@ -14,7 +15,7 @@ updates:
       time: "09:00"
       timezone: "Europe/Amsterdam"
     commit-message:
-      prefix: "chore(deps)"
+      prefix: "deps"
     groups:
       # Upgrade the Terraform plugin libraries together, they are released in step.
       "terraform-plugin":
