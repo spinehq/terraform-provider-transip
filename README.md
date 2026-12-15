@@ -125,6 +125,15 @@ Known differences so far:
 For resources, the guide will cover `moved` blocks across providers (Terraform 1.8+) and `import`
 blocks.
 
+## Roadmap
+
+- **v0.1.x:** VPS, VPS firewall, DNS records, SSH keys, domains, and the matching data sources.
+- **Next:** VPS snapshots (`transip_vps_snapshot`, a snapshots data source, and `source_snapshot` on
+  `transip_vps` to build new VPSes from a golden image such as a sysprepped Windows snapshot), and
+  plan-time checks that reject cloud-init-only arguments for operating systems without cloud-init.
+- **Then:** parity with `aequitas/transip` (DNSSEC, nameservers, private networks, OpenStack) and `moved`
+  block support for migration, followed by block storage, HA-IP, reverse DNS and VPS addons.
+
 ## Development
 
 Requirements: Go (see `go.mod`), Terraform 1.16+ for tests, and
