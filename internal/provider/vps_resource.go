@@ -62,13 +62,14 @@ var vpsReplaceAttributes = []string{
 	"source_snapshot",
 }
 
-// vpsInstallOnlyAttributes are never read back from the API. After an
-// import they are null in state, and setting them in configuration then is
-// adopted silently instead of counting as a change.
 // privateInstalledKey marks, in private state, a VPS that this provider
 // ordered and installed, as opposed to one that was imported.
 const privateInstalledKey = "installed"
 
+// vpsInstallOnlyAttributes are never read back from the API. After an
+// import they are null in state, and setting them in configuration then is
+// adopted silently instead of counting as a change, unless the VPS carries
+// privateInstalledKey.
 var vpsInstallOnlyAttributes = []string{"install_flavour", "install_text", "hostname", "username", "ssh_keys", "source_snapshot"}
 
 // NewVpsResource returns the transip_vps resource.
@@ -493,6 +494,9 @@ func (r *VpsResource) Create(ctx context.Context, req resource.CreateRequest, re
 		return
 	}
 
+	if resp.Diagnostics.HasError() {
+		return // the ID or the private mark could not be saved
+	}
 	if src, ok := sourceSnapshot(ctx, plan.SourceSnapshot, &resp.Diagnostics); ok {
 		if err := restoreSnapshot(ctx, repo, src, name); err != nil {
 			resp.Diagnostics.AddError("Unable to restore the source snapshot", fmt.Sprintf("VPS %q was ordered, but "+

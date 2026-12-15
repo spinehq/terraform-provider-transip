@@ -71,7 +71,7 @@ resource "transip_vps" "app" {
   lifecycle {
     precondition {
       condition     = local.golden_snapshot != null
-      error_message = "VPS spinehq-golden has no active snapshot described \"windows-golden\"."
+      error_message = "VPS ${data.transip_vps_snapshots.golden.vps_name} has no active snapshot described \"${data.transip_vps_snapshots.golden.description}\"."
     }
   }
 
