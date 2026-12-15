@@ -60,7 +60,7 @@ locals {
 
 resource "transip_vps" "app" {
   product_name     = "vps-bladevps-x8"
-  operating_system = "windows-2025"
+  operating_system = "WindowsServer2025Standard"
   description      = "app-1"
 
   source_snapshot = {

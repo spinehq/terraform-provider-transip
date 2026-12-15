@@ -72,7 +72,7 @@ func TestVpsSnapshot_lifecycle(t *testing.T) {
 					statecheck.ExpectKnownValue(snapshotAddr, tfjsonpath.New("id"), knownvalue.StringExact("golden/snap1")),
 					statecheck.ExpectKnownValue(snapshotAddr, tfjsonpath.New("name"), knownvalue.StringExact("snap1")),
 					statecheck.ExpectKnownValue(snapshotAddr, tfjsonpath.New("status"), knownvalue.StringExact("active")),
-					statecheck.ExpectKnownValue(snapshotAddr, tfjsonpath.New("operating_system"), knownvalue.StringExact("windows-2025")),
+					statecheck.ExpectKnownValue(snapshotAddr, tfjsonpath.New("operating_system"), knownvalue.StringExact("WindowsServer2025Standard")),
 				},
 				Check: func(*terraform.State) error {
 					start, ok := api.snapshotStartVps("golden", "snap1")

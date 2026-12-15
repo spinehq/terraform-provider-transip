@@ -28,7 +28,7 @@ func (f *fakeAPI) addSnapshot(vpsName, name, description, created string) {
 	defer f.mu.Unlock()
 	f.snapshots[vpsName] = append(f.snapshots[vpsName], &fakeSnapshot{Snapshot: vps.Snapshot{
 		Name: name, Description: description, Status: vps.SnapshotStatusActive,
-		DateTimeCreate: created, DiskSize: 157286400, OperatingSystem: "windows-2025",
+		DateTimeCreate: created, DiskSize: 157286400, OperatingSystem: "WindowsServer2025Standard",
 	}})
 }
 
@@ -101,7 +101,7 @@ func (f *fakeAPI) serveSnapshots(w http.ResponseWriter, r *http.Request, parts [
 		f.snapshots[vpsName] = append(f.snapshots[vpsName], &fakeSnapshot{
 			Snapshot: vps.Snapshot{
 				Name: "snap" + strconv.Itoa(f.nextID), Description: body.Description, Status: vps.SnapshotStatusCreating,
-				DateTimeCreate: "2026-12-15 12:00:" + strconv.Itoa(10+f.nextID), DiskSize: 157286400, OperatingSystem: "windows-2025",
+				DateTimeCreate: "2026-12-15 12:00:" + strconv.Itoa(10+f.nextID), DiskSize: 157286400, OperatingSystem: "WindowsServer2025Standard",
 			},
 			pending: f.pollsToRun, startVps: body.ShouldStartVps,
 		})
