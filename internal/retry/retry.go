@@ -29,7 +29,10 @@ type Policy struct {
 }
 
 // Default is the backoff used for every API call: 2s, 4s, 8s, ... capped at 30s.
-var Default = Policy{Initial: 2 * time.Second, Max: 30 * time.Second, Multiplier: 2}
+var Default = builtin
+
+// builtin is the fallback when Default itself is unusable.
+var builtin = Policy{Initial: 2 * time.Second, Max: 30 * time.Second, Multiplier: 2}
 
 // MaxElapsed bounds retries when the caller's context has no deadline (for
 // example during refresh), so a persistent outage fails instead of hanging.
@@ -55,9 +58,13 @@ var permanentStatuses = map[int]bool{
 	http.StatusMethodNotAllowed: true, http.StatusUnprocessableEntity: true,
 }
 
-// normalized replaces unusable fields with Default's values.
+// normalized replaces unusable fields with Default's values, or with the
+// built-in ones when Default is unusable too.
 func (p Policy) normalized() Policy {
-	d := Policy{Initial: 2 * time.Second, Max: 30 * time.Second, Multiplier: 2}
+	d := Default
+	if d.Initial <= 0 || d.Max < d.Initial || d.Multiplier < 1 {
+		d = builtin
+	}
 	if p.Initial <= 0 {
 		p.Initial = d.Initial
 	}

@@ -161,6 +161,19 @@ func TestIsNotFound(t *testing.T) {
 	}
 }
 
+func TestZeroPolicyFollowsDefault(t *testing.T) {
+	old := Default
+	t.Cleanup(func() { Default = old })
+	Default = fast
+	if got := (Policy{}).normalized(); got != fast {
+		t.Fatalf("zero policy = %+v, want Default %+v", got, fast)
+	}
+	Default = Policy{}
+	if got := (Policy{}).normalized(); got != builtin {
+		t.Fatalf("zero policy with zero Default = %+v, want built-in %+v", got, builtin)
+	}
+}
+
 func TestZeroPolicyDoesNotSpin(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
