@@ -1,5 +1,11 @@
 # Terraform provider for TransIP
 
+[![Tests](https://github.com/spinehq/terraform-provider-transip/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/spinehq/terraform-provider-transip/actions/workflows/test.yml)
+[![Latest release](https://img.shields.io/github/v/release/spinehq/terraform-provider-transip?sort=semver)](https://github.com/spinehq/terraform-provider-transip/releases/latest)
+[![Go Report Card](https://goreportcard.com/badge/github.com/spinehq/terraform-provider-transip)](https://goreportcard.com/report/github.com/spinehq/terraform-provider-transip)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow.svg)](https://www.conventionalcommits.org)
+
 A Terraform and OpenTofu provider for [TransIP](https://www.transip.nl), built on the
 [Terraform Plugin Framework](https://developer.hashicorp.com/terraform/plugin/framework)
 and the official [gotransip](https://github.com/transip/gotransip) SDK.
@@ -143,6 +149,18 @@ be taken back once the Registry has ingested it, so merge the release pull reque
 release-please needs the repository setting **Settings → Actions → General → Allow GitHub Actions to
 create and approve pull requests**. Without it the workflow fails when it tries to open the release
 pull request.
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, how the
+test tiers work (including why you should never set `TRANSIP_ACC_BILLABLE` casually), the provider design
+rules and the commit message format. For a new resource, open a
+[feature request](https://github.com/spinehq/terraform-provider-transip/issues/new?template=feature_request.yml)
+first so we can agree on the schema.
+
+- [Report a bug](https://github.com/spinehq/terraform-provider-transip/issues/new?template=bug_report.yml)
+- [Report a security vulnerability](SECURITY.md) (privately, never in a public issue)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## License
 

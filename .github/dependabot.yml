@@ -1,26 +1,36 @@
-# See GitHub's documentation for more information on this file:
-# https://docs.github.com/en/code-security/supply-chain-security/keeping-your-dependencies-updated-automatically/configuration-options-for-dependency-updates
+# Dependabot keeps Go modules and pinned GitHub Actions up to date.
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# Commit prefixes match the changelog types in release-please-config.json:
+# Go module updates use "deps" (they ship in the provider binary, so they are
+# listed under Dependencies and lead to a patch release), while GitHub Actions
+# updates use the hidden "chore(deps)" type because they don't affect users.
 version: 2
 updates:
-  # Maintain dependencies for Go modules
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
-      # Check for updates to Go modules every weekday
-      interval: "daily"
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Europe/Amsterdam"
+    commit-message:
+      prefix: "deps"
     groups:
-      # Group all terraform-plugin-(go|sdk|framework|testing) dependencies together
+      # Upgrade the Terraform plugin libraries together, they are released in step.
       "terraform-plugin":
         patterns:
           - "github.com/hashicorp/terraform-plugin-*"
   - package-ecosystem: "github-actions"
     directory: "/"
-    groups:
-      "github-actions":
-        patterns:
-          - "*" # Group all GitHub Actions dependencies together
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
-      timezone: "Etc/UTC"
+      timezone: "Europe/Amsterdam"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      "github-actions":
+        patterns:
+          - "*"

@@ -1,0 +1,76 @@
+name: Bug report
+description: Something in the provider doesn't work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Security problems go through [private reporting](https://github.com/spinehq/terraform-provider-transip/security/advisories/new), not here.**
+
+        Remove account names, private keys, tokens and IP addresses you don't want public from everything you paste.
+  - type: input
+    id: provider_version
+    attributes:
+      label: Provider version
+      description: From `terraform version` or the lock file.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: terraform_version
+    attributes:
+      label: Terraform or OpenTofu version
+      placeholder: "Terraform 1.16.2"
+    validations:
+      required: true
+  - type: input
+    id: resources
+    attributes:
+      label: Affected resources or data sources
+      placeholder: "transip_vps_firewall"
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: The smallest configuration that reproduces the problem.
+      render: terraform
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include the plan or the error output.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. terraform apply
+        2. change ...
+        3. terraform plan
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug output
+      description: Optional. Run with `TF_LOG=DEBUG` and link a gist. Check it for secrets first.
+  - type: dropdown
+    id: migrated
+    attributes:
+      label: Did you migrate this state from aequitas/transip?
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
