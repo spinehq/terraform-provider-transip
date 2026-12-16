@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.2.0](https://github.com/spinehq/terraform-provider-transip/compare/v0.1.0...v0.2.0) (2026-12-16)
+
+
+### Added
+
+* accept moved blocks from aequitas/transip resources ([d08d5ab](https://github.com/spinehq/terraform-provider-transip/commit/d08d5ab03dfc69d9a442928efc258ac4ec21e104))
+* add whitelist_only_tokens to limit tokens to whitelisted IPs ([3a9cf7b](https://github.com/spinehq/terraform-provider-transip/commit/3a9cf7b6a22d08ff3dde21bcb9d3f64d02cfaf18))
+* build a VPS from a snapshot with source_snapshot ([2570fb4](https://github.com/spinehq/terraform-provider-transip/commit/2570fb47114b124c2402d3e70df66fb7c22f369b))
+* reject install arguments the operating system or flavour won't use ([382a611](https://github.com/spinehq/terraform-provider-transip/commit/382a611caaad34a0443697ea415a3f145737ed8a))
+* transip_vps_snapshot resource and transip_vps_snapshots data source ([ea74d11](https://github.com/spinehq/terraform-provider-transip/commit/ea74d11ce3a824e5f703a7f958f490252fd6c5a5))
+
+
+### Fixed
+
+* don't let a configured OS label pass the source_snapshot check ([0738df3](https://github.com/spinehq/terraform-provider-transip/commit/0738df3b8f45e033815681fe1fa5c8144d2d4787))
+* fail a move whose state can't be decoded, and test full carry-over ([a65bbf1](https://github.com/spinehq/terraform-provider-transip/commit/a65bbf1b3e19a73a43d5f0ee389bc54860c0b585))
+* keep a slow snapshot untainted and clarify when the VPS stops ([7fece29](https://github.com/spinehq/terraform-provider-transip/commit/7fece29a1ece722038b4a11cf71a4d7afc3b74b7))
+* keep real errors fatal while a new snapshot becomes active ([2790629](https://github.com/spinehq/terraform-provider-transip/commit/279062918f850401fe09e496f9f7cc462c5010b5))
+* keep the install name of operating_system when TransIP reports a label ([7f042c1](https://github.com/spinehq/terraform-provider-transip/commit/7f042c17889726cb45737c107a856bc4250b3083))
+* map an operating_system label already in state to the install name ([6436c21](https://github.com/spinehq/terraform-provider-transip/commit/6436c21817a605ce97410129d0bdc69c809efb48))
+* reject a source_snapshot whose OS can't be shown to match ([10f97fa](https://github.com/spinehq/terraform-provider-transip/commit/10f97fab0e3f7c2dcf6dda8f311cc871fa8c8cbf))
+* skip the restore when Create could not save the VPS ID ([ecc61b8](https://github.com/spinehq/terraform-provider-transip/commit/ecc61b83b63b773b2540fe9efad36cadbf2fc097))
+* skip unknown install arguments and test the checks on replacement ([6a58e4f](https://github.com/spinehq/terraform-provider-transip/commit/6a58e4f166db93b31e5182c88171f0a30b7e2e31))
+* tighten source_snapshot restores and install-only adoption ([ebefc65](https://github.com/spinehq/terraform-provider-transip/commit/ebefc65fffbdd843cf63f9bce4f4a5c428f9a017))
+
 ## 0.1.0 (2026-12-15)
 
 
