@@ -86,13 +86,13 @@ resource "transip_vps" "app" {
 
 ### Required
 
-- `operating_system` (String) The operating system to install, for example `ubuntu-24.04`. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`. Removing it from the configuration only updates state.
+- `operating_system` (String) The operating system to install, for example `ubuntu-24.04`. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`.
 - `product_name` (String) The VPS product, for example `vps-bladevps-x4`. See the `transip_products` data source. Changing it to a product TransIP lists as an upgrade for this VPS upgrades it in place (billable, one-way). Any other change fails at plan time.
 
 ### Optional
 
 - `allow_replace` (Boolean) Allow Terraform to replace this VPS (order a new one and cancel this one, losing all data) when an attribute that cannot change in place changes. Defaults to `false`, which makes such a change fail at plan time instead.
-- `availability_zone` (String) The availability zone, for example `ams0` or `rtm0`. Defaults to `ams0`. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`. Removing it from the configuration only updates state.
+- `availability_zone` (String) The availability zone, for example `ams0` or `rtm0`. Defaults to `ams0`. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`.
 - `cancellation_time` (String) When destroying cancels the VPS: `immediately` (default) or `end` of the contract.
 - `description` (String) Free-form name shown in the control panel, at most 32 characters. Changes in place.
 - `hostname` (String) Hostname for `preinstallable` and `cloudinit` installs. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`. Removing it from the configuration only updates state.

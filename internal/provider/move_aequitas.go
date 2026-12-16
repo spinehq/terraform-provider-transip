@@ -46,11 +46,16 @@ func moveFromAequitas(typeName string, r resource.ResourceWithImportState) resou
 			// `terraform state replace-provider` would, so a plan without
 			// a refresh still sees the operating system and zone.
 			typ := resp.TargetState.Schema.Type().TerraformType(ctx)
-			if v, err := req.SourceRawState.UnmarshalWithOpts(typ, tfprotov6.UnmarshalOpts{
+			v, err := req.SourceRawState.UnmarshalWithOpts(typ, tfprotov6.UnmarshalOpts{
 				ValueFromJSONOpts: tftypes.ValueFromJSONOpts{IgnoreUndefinedAttributes: true},
-			}); err == nil {
-				resp.TargetState.Raw = v
+			})
+			if err != nil {
+				resp.Diagnostics.AddError("Unable to move resource state",
+					fmt.Sprintf("Could not decode the %s state from %s: %v. Use `terraform state rm` and an import "+
+						"block instead, and open an issue with the attribute named here.", typeName, aequitasProvider, err))
+				return
 			}
+			resp.TargetState.Raw = v
 			importResp := resource.ImportStateResponse{State: resp.TargetState}
 			r.ImportState(ctx, resource.ImportStateRequest{ID: src.ID}, &importResp)
 			resp.Diagnostics.Append(importResp.Diagnostics...)

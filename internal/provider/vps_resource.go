@@ -125,8 +125,8 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 	keepInt := []planmodifier.Int64{int64planmodifier.UseStateForUnknown()}
 	keepBool := []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}
 	keepList := []planmodifier.List{listplanmodifier.UseStateForUnknown()}
-	installOnly := " Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`. " +
-		"Removing it from the configuration only updates state."
+	installOnly := " Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`."
+	installArg := installOnly + " Removing it from the configuration only updates state."
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Orders and manages a TransIP VPS.\n\n" +
@@ -205,26 +205,26 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 					"and `ssh_keys` need `cloudinit`, `hostname` needs `preinstallable` or `cloudinit`, and `install_text` " +
 					"needs `installer` or `cloudinit`. Operating systems that TransIP reports with an empty list of install " +
 					"fields, such as plain Windows Server, take none of them. When this is not set and the operating system offers several " +
-					"flavours, TransIP picks one and only that last check applies." + installOnly,
+					"flavours, TransIP picks one and only that last check applies." + installArg,
 				Optional:   true,
 				Validators: []validator.String{stringvalidator.OneOf("installer", "preinstallable", "cloudinit")},
 			},
 			"install_text": schema.StringAttribute{
 				MarkdownDescription: "Unattended install instructions (preseed, kickstart or cloud-init), as plain text. " +
-					"The provider base64-encodes it." + installOnly,
+					"The provider base64-encodes it." + installArg,
 				Optional: true, Sensitive: true,
 			},
 			"hostname": schema.StringAttribute{
-				MarkdownDescription: "Hostname for `preinstallable` and `cloudinit` installs." + installOnly,
+				MarkdownDescription: "Hostname for `preinstallable` and `cloudinit` installs." + installArg,
 				Optional:            true,
 			},
 			"username": schema.StringAttribute{
-				MarkdownDescription: "User created by `cloudinit` installs, at most 32 characters." + installOnly,
+				MarkdownDescription: "User created by `cloudinit` installs, at most 32 characters." + installArg,
 				Optional:            true,
 				Validators:          []validator.String{stringvalidator.LengthAtMost(32)},
 			},
 			"ssh_keys": schema.ListAttribute{
-				MarkdownDescription: "Public SSH keys for the `cloudinit` user." + installOnly,
+				MarkdownDescription: "Public SSH keys for the `cloudinit` user." + installArg,
 				Optional:            true, ElementType: types.StringType,
 			},
 			"source_snapshot": schema.SingleNestedAttribute{
@@ -236,7 +236,7 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 					"order the same product or a larger one: the provider does not check this yet, and a failed restore " +
 					"happens after the order. " +
 					"`install_flavour`, `install_text`, `hostname`, `username` and `ssh_keys` cannot be combined with it, " +
-					"because the snapshot replaces the install." + installOnly,
+					"because the snapshot replaces the install." + installArg,
 				Optional: true,
 				Attributes: map[string]schema.Attribute{
 					"vps_name": schema.StringAttribute{

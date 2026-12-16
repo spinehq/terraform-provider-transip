@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -84,6 +85,48 @@ func stringAttrs(t *testing.T, dv *tfprotov6.DynamicValue, typ tftypes.Type) map
 	return out
 }
 
+// checkCarriedOver fails when an attribute of the aequitas state that this
+// provider's schema also has did not reach the target state unchanged,
+// whatever its type (nested blocks, sets, numbers, bools included).
+func checkCarriedOver(t *testing.T, typ tftypes.Type, srcJSON string, got *tfprotov6.DynamicValue) {
+	t.Helper()
+	want, err := (&tfprotov6.RawState{JSON: []byte(srcJSON)}).UnmarshalWithOpts(typ, tfprotov6.UnmarshalOpts{
+		ValueFromJSONOpts: tftypes.ValueFromJSONOpts{IgnoreUndefinedAttributes: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotV, err := got.Unmarshal(typ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wantAttrs, gotAttrs map[string]tftypes.Value
+	if err := want.As(&wantAttrs); err != nil {
+		t.Fatal(err)
+	}
+	if err := gotV.As(&gotAttrs); err != nil {
+		t.Fatal(err)
+	}
+	var src map[string]any
+	if err := json.Unmarshal([]byte(srcJSON), &src); err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for k := range src {
+		w, ok := wantAttrs[k]
+		if !ok {
+			continue // aequitas-only attribute
+		}
+		checked++
+		if !w.Equal(gotAttrs[k]) {
+			t.Errorf("%s: got %s, want %s", k, gotAttrs[k], w)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no shared attributes were compared")
+	}
+}
+
 func diagErrors(ds []*tfprotov6.Diagnostic) string {
 	var b strings.Builder
 	for _, d := range ds {
@@ -115,7 +158,9 @@ func TestMoveFromAequitas(t *testing.T) {
 			if resp.TargetState == nil {
 				t.Fatal("no target state")
 			}
-			got := stringAttrs(t, resp.TargetState, resourceType(t, srv, tc.typeName))
+			typ := resourceType(t, srv, tc.typeName)
+			checkCarriedOver(t, typ, tc.json, resp.TargetState)
+			got := stringAttrs(t, resp.TargetState, typ)
 			for k, want := range tc.attrs {
 				if got[k] != want {
 					t.Errorf("%s = %q, want %q", k, got[k], want)
@@ -160,7 +205,9 @@ func TestReplaceProviderFromAequitas(t *testing.T) {
 			if e := diagErrors(resp.Diagnostics); e != "" {
 				t.Fatal(e)
 			}
-			got := stringAttrs(t, resp.UpgradedState, resourceType(t, srv, tc.typeName))
+			typ := resourceType(t, srv, tc.typeName)
+			checkCarriedOver(t, typ, tc.json, resp.UpgradedState)
+			got := stringAttrs(t, resp.UpgradedState, typ)
 			for k, want := range tc.attrs {
 				if k == "cancellation_time" {
 					continue // set by the move's ImportState, or by the next apply
@@ -198,5 +245,21 @@ func TestVps_removingInstallArgumentUpdatesInPlace(t *testing.T) {
 	defer api.mu.Unlock()
 	if len(api.ordered) != 1 {
 		t.Fatalf("expected one order (no replacement), got %d", len(api.ordered))
+	}
+}
+
+func TestMoveFromAequitasRefusesUndecodableState(t *testing.T) {
+	srv := testProviderServer(t)
+	resp, err := srv.MoveResourceState(context.Background(), &tfprotov6.MoveResourceStateRequest{
+		SourceProviderAddress: "registry.terraform.io/aequitas/transip",
+		SourceTypeName:        "transip_dns_record",
+		SourceState:           &tfprotov6.RawState{JSON: []byte(`{"id":"example.com/A/www","expire":"not a number"}`)},
+		TargetTypeName:        "transip_dns_record",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(diagErrors(resp.Diagnostics), "Could not decode") {
+		t.Fatalf("expected a decode error, got %q", diagErrors(resp.Diagnostics))
 	}
 }
