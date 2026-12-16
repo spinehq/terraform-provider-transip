@@ -16,9 +16,10 @@ import (
 // the next GET after that drops it.
 type fakeSnapshot struct {
 	vps.Snapshot
-	pending  int
-	removing bool
-	startVps bool
+	pending   int
+	reverting int
+	removing  bool
+	startVps  bool
 }
 
 //nolint:unparam // one source VPS is enough for these tests.
@@ -27,7 +28,7 @@ func (f *fakeAPI) addSnapshot(vpsName, name, description, created string) {
 	defer f.mu.Unlock()
 	f.snapshots[vpsName] = append(f.snapshots[vpsName], &fakeSnapshot{Snapshot: vps.Snapshot{
 		Name: name, Description: description, Status: vps.SnapshotStatusActive,
-		DateTimeCreate: created, DiskSize: 157286400, OperatingSystem: "windows-2025",
+		DateTimeCreate: created, DiskSize: 157286400, OperatingSystem: "WindowsServer2025Standard",
 	}})
 }
 
@@ -53,6 +54,11 @@ func (f *fakeAPI) view(vpsName string, s *fakeSnapshot) bool {
 		}
 		f.snapshots[vpsName] = list
 		return false
+	}
+	if s.reverting > 0 {
+		s.reverting--
+		s.Status = "reverting"
+		return true
 	}
 	if s.pending > 0 {
 		s.pending--
@@ -95,7 +101,7 @@ func (f *fakeAPI) serveSnapshots(w http.ResponseWriter, r *http.Request, parts [
 		f.snapshots[vpsName] = append(f.snapshots[vpsName], &fakeSnapshot{
 			Snapshot: vps.Snapshot{
 				Name: "snap" + strconv.Itoa(f.nextID), Description: body.Description, Status: vps.SnapshotStatusCreating,
-				DateTimeCreate: "2026-12-15 12:00:" + strconv.Itoa(10+f.nextID), DiskSize: 157286400, OperatingSystem: "windows-2025",
+				DateTimeCreate: "2026-12-15 12:00:" + strconv.Itoa(10+f.nextID), DiskSize: 157286400, OperatingSystem: "WindowsServer2025Standard",
 			},
 			pending: f.pollsToRun, startVps: body.ShouldStartVps,
 		})
@@ -118,6 +124,25 @@ func (f *fakeAPI) serveSnapshots(w http.ResponseWriter, r *http.Request, parts [
 				return true
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"snapshot": snap.Snapshot})
+		case http.MethodPatch:
+			var body struct {
+				DestinationVpsName string `json:"destinationVpsName"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			dest := f.servers[body.DestinationVpsName]
+			if dest == nil {
+				notFound(w, "VPS '"+body.DestinationVpsName+"'")
+				return true
+			}
+			f.restores = append(f.restores, vpsName+"/"+snap.Name+"->"+body.DestinationVpsName)
+			if f.restoreFails {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "restore failed"})
+				return true
+			}
+			snap.reverting = f.pollsToRun
+			dest.OperatingSystem = snap.OperatingSystem
+			f.pending[body.DestinationVpsName] = f.pollsToRun
+			w.WriteHeader(http.StatusNoContent)
 		case http.MethodDelete:
 			snap.removing = true
 			snap.Status = "deleting"

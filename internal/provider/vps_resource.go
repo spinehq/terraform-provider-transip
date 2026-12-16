@@ -59,12 +59,18 @@ var vpsPollInterval = wait.DefaultInterval
 // allow_replace = true. Otherwise the plan fails.
 var vpsReplaceAttributes = []string{
 	"operating_system", "availability_zone", "install_flavour", "install_text", "hostname", "username", "ssh_keys",
+	"source_snapshot",
 }
+
+// privateInstalledKey marks, in private state, a VPS that this provider
+// ordered and installed, as opposed to one that was imported.
+const privateInstalledKey = "installed"
 
 // vpsInstallOnlyAttributes are never read back from the API. After an
 // import they are null in state, and setting them in configuration then is
-// adopted silently instead of counting as a change.
-var vpsInstallOnlyAttributes = []string{"install_flavour", "install_text", "hostname", "username", "ssh_keys"}
+// adopted silently instead of counting as a change, unless the VPS carries
+// privateInstalledKey.
+var vpsInstallOnlyAttributes = []string{"install_flavour", "install_text", "hostname", "username", "ssh_keys", "source_snapshot"}
 
 // NewVpsResource returns the transip_vps resource.
 func NewVpsResource() resource.Resource {
@@ -94,6 +100,7 @@ type vpsModel struct {
 	Hostname       types.String `tfsdk:"hostname"`
 	Username       types.String `tfsdk:"username"`
 	SSHKeys        types.List   `tfsdk:"ssh_keys"`
+	SourceSnapshot types.Object `tfsdk:"source_snapshot"`
 
 	DiskSize      types.Int64  `tfsdk:"disk_size"`
 	MemorySize    types.Int64  `tfsdk:"memory_size"`
@@ -127,8 +134,9 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 			"offer as an upgrade fails at plan time. Changing the operating system, availability zone or install " +
 			"settings needs a new VPS (new order, all data lost) and fails at plan time unless `allow_replace = true`.\n\n" +
 			"After an import, TransIP does not report the install-only arguments (`install_flavour`, `install_text`, " +
-			"`hostname`, `username`, `ssh_keys`). Setting them then is recorded in state only: it neither " +
-			"reconfigures the VPS nor replaces it.\n\n" +
+			"`hostname`, `username`, `ssh_keys`, `source_snapshot`). Setting them on an imported VPS is recorded in " +
+			"state only: it neither reconfigures the VPS nor replaces it. On a VPS this provider created, setting one " +
+			"that was unset needs a new VPS like any other install change.\n\n" +
 			"Creating this resource orders a VPS and destroying it cancels the VPS. Both are billable actions.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -213,6 +221,28 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 				MarkdownDescription: "Public SSH keys for the `cloudinit` user." + installOnly,
 				Optional:            true, ElementType: types.StringType,
 			},
+			"source_snapshot": schema.SingleNestedAttribute{
+				MarkdownDescription: "Build the VPS from a snapshot of another VPS, for example a sysprepped Windows golden " +
+					"image (see `transip_vps_snapshot`). The VPS is ordered with `operating_system`, which must match the " +
+					"snapshot's operating system, then the snapshot is restored onto it before the VPS counts as created, " +
+					"so a `transip_vps_firewall` on it is applied after the restore. The snapshot must be `active`. " +
+					"TransIP restores a snapshot only onto a VPS with at least the disk size of the snapshot's VPS, so " +
+					"order the same product or a larger one: the provider does not check this yet, and a failed restore " +
+					"happens after the order. " +
+					"`install_flavour`, `install_text`, `hostname`, `username` and `ssh_keys` cannot be combined with it, " +
+					"because the snapshot replaces the install." + installOnly,
+				Optional: true,
+				Attributes: map[string]schema.Attribute{
+					"vps_name": schema.StringAttribute{
+						MarkdownDescription: "The VPS the snapshot belongs to.", Required: true,
+						Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
+					},
+					"snapshot_name": schema.StringAttribute{
+						MarkdownDescription: "The snapshot name, for example `transip_vps_snapshot.golden.name`.", Required: true,
+						Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
+					},
+				},
+			},
 			"disk_size":   schema.Int64Attribute{MarkdownDescription: "Disk size in kB.", Computed: true, PlanModifiers: keepInt},
 			"memory_size": schema.Int64Attribute{MarkdownDescription: "Memory size in kB.", Computed: true, PlanModifiers: keepInt},
 			"cpus":        schema.Int64Attribute{MarkdownDescription: "Number of CPUs.", Computed: true, PlanModifiers: keepInt},
@@ -259,6 +289,7 @@ func (r *VpsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 
 	if req.State.Raw.IsNull() {
 		r.checkProductExists(ctx, plan.ProductName, &resp.Diagnostics)
+		r.checkSourceSnapshot(ctx, &plan, &resp.Diagnostics)
 		return
 	}
 
@@ -266,6 +297,16 @@ func (r *VpsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	// A VPS this provider installed has its install-only arguments in state,
+	// so setting one that was unset is a real change. Only an imported VPS
+	// (or one created by v0.1.x, which kept no mark) adopts them.
+	installedHere := false
+	if req.Private != nil {
+		mark, d := req.Private.GetKey(ctx, privateInstalledKey)
+		resp.Diagnostics.Append(d...)
+		installedHere = string(mark) == `true`
 	}
 
 	var changed []string
@@ -276,7 +317,7 @@ func (r *VpsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 		if p == nil || s == nil || p.IsUnknown() {
 			continue
 		}
-		if s.IsNull() && slices.Contains(vpsInstallOnlyAttributes, attrName) {
+		if s.IsNull() && slices.Contains(vpsInstallOnlyAttributes, attrName) && !installedHere {
 			continue
 		}
 		if !p.Equal(s) {
@@ -446,9 +487,26 @@ func (r *VpsResource) Create(ctx context.Context, req resource.CreateRequest, re
 	plan.ID = types.StringValue(name)
 	plan.Name = types.StringValue(name)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), name)...)
+	resp.Diagnostics.Append(resp.Private.SetKey(ctx, privateInstalledKey, []byte(`true`))...)
 
 	if err := waitVpsRunning(ctx, repo, name, ""); err != nil {
 		resp.Diagnostics.AddError("VPS did not become ready", err.Error())
+		return
+	}
+
+	if resp.Diagnostics.HasError() {
+		return // the ID or the private mark could not be saved
+	}
+	if src, ok := sourceSnapshot(ctx, plan.SourceSnapshot, &resp.Diagnostics); ok {
+		if err := restoreSnapshot(ctx, repo, src, name); err != nil {
+			resp.Diagnostics.AddError("Unable to restore the source snapshot", fmt.Sprintf("VPS %q was ordered, but "+
+				"restoring snapshot %q of VPS %q onto it failed: %s. The VPS is in state and marked tainted, so the "+
+				"next apply would replace it with a new order. To keep it instead, restore the snapshot from the "+
+				"control panel and run terraform untaint.", name, src.SnapshotName, src.VpsName, err))
+			return
+		}
+	}
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
