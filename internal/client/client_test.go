@@ -171,6 +171,28 @@ func TestTokenIsReusedUntilNearExpiry(t *testing.T) {
 	if api.bodies[0].Login != "acme" {
 		t.Errorf("unexpected login %q", api.bodies[0].Login)
 	}
+	if !api.bodies[0].GlobalKey {
+		t.Error("expected a global token by default")
+	}
+}
+
+func TestWhitelistOnlyTokens(t *testing.T) {
+	key, pemKey := newKey(t)
+	api := &fakeAPI{t: t, key: key, tokenTTL: time.Hour}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+
+	c, err := New(Config{AccountName: "acme", PrivateKey: pemKey, URL: srv.URL, WhitelistOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ping(t, c)
+	if len(api.bodies) != 1 {
+		t.Fatalf("expected 1 token request, got %d", len(api.bodies))
+	}
+	if api.bodies[0].GlobalKey {
+		t.Error("expected global_key = false with WhitelistOnly")
+	}
 }
 
 func TestTokenIsRefreshedBeforeExpiry(t *testing.T) {

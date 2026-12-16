@@ -84,7 +84,7 @@ func (f *fakeAPI) serveSnapshots(w http.ResponseWriter, r *http.Request, parts [
 		list := []vps.Snapshot{}
 		for _, s := range append([]*fakeSnapshot(nil), f.snapshots[vpsName]...) {
 			if f.view(vpsName, s) {
-				list = append(list, s.Snapshot)
+				list = append(list, s.labelled())
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"snapshots": list})
@@ -123,7 +123,7 @@ func (f *fakeAPI) serveSnapshots(w http.ResponseWriter, r *http.Request, parts [
 				notFound(w, "snapshot '"+parts[3]+"'")
 				return true
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"snapshot": snap.Snapshot})
+			writeJSON(w, http.StatusOK, map[string]any{"snapshot": snap.labelled()})
 		case http.MethodPatch:
 			var body struct {
 				DestinationVpsName string `json:"destinationVpsName"`
@@ -154,4 +154,12 @@ func (f *fakeAPI) serveSnapshots(w http.ResponseWriter, r *http.Request, parts [
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
 	return true
+}
+
+// labelled returns the snapshot as the live API reports it, with the
+// operating system's display label instead of its install name.
+func (s *fakeSnapshot) labelled() vps.Snapshot {
+	c := s.Snapshot
+	c.OperatingSystem = osLabel(c.OperatingSystem)
+	return c
 }

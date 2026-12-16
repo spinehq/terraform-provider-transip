@@ -147,11 +147,12 @@ func (d *VPSListDataSource) Read(ctx context.Context, req datasource.ReadRequest
 
 	m.ID = tagsID(m.Tags)
 	m.Names, m.Items = []string{}, []vpsSummary{}
+	osNames := newOSNamer(d.data.Client)
 	for _, v := range all {
 		m.Names = append(m.Names, v.Name)
 		m.Items = append(m.Items, vpsSummary{
 			Name: v.Name, UUID: v.UUID, Description: v.Description, ProductName: v.ProductName,
-			OperatingSystem: v.OperatingSystem, Status: string(v.Status), IPAddress: v.IPAddress,
+			OperatingSystem: osNames.name(ctx, v.OperatingSystem), Status: string(v.Status), IPAddress: v.IPAddress,
 			AvailabilityZone: v.AvailabilityZone, IsCustomerLocked: v.IsCustomerLocked, Tags: nonNil(v.Tags),
 		})
 	}

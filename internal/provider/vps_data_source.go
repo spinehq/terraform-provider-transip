@@ -135,7 +135,7 @@ func (d *VpsDataSource) Read(ctx context.Context, req datasource.ReadRequest, re
 	data.UUID = types.StringValue(v.UUID)
 	data.Description = types.StringValue(v.Description)
 	data.ProductName = types.StringValue(v.ProductName)
-	data.OperatingSystem = types.StringValue(v.OperatingSystem)
+	data.OperatingSystem = types.StringValue(newOSNamer(d.data.Client).name(ctx, v.OperatingSystem))
 	data.DiskSize = types.Int64Value(v.DiskSize)
 	data.MemorySize = types.Int64Value(v.MemorySize)
 	data.CPUs = types.Int64Value(int64(v.CPUs))

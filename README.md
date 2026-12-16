@@ -27,8 +27,8 @@ This provider is built around updating in place:
   field, and every such case is commented with the API reason.
 - **Safe defaults for billable and one-way operations.** VPS downgrades fail at plan time instead of
   replacing the VPS. Destroying a domain removes it from state unless you opt in to cancellation.
-- **Plugin Framework.** Protocol 6, plan modifiers and import for every resource. `moved` blocks
-  across providers are on the [roadmap](#roadmap).
+- **Plugin Framework.** Protocol 6, plan modifiers and import for every resource, and `moved` blocks
+  from `aequitas/transip` resources (Terraform 1.8+).
 - **Unique token labels per run.** The provider requests its own short-lived token with a random
   label on every run and never shares tokens through a cache file, so concurrent runs don't collide.
 
@@ -71,14 +71,14 @@ TransIP API test mode, where changes are validated but never executed.
 
 With a key pair, the provider requests a one-hour token labelled
 `terraform-spinehq-<timestamp>-<random>` and refreshes it before it expires. Generate the key pair in
-the TransIP control panel under *Account > API*. If you whitelist IP addresses there, the provider still
-requests tokens that are valid from any address, because CI runners rarely have a fixed egress IP.
+the TransIP control panel under *Account > API*. By default the provider requests tokens that are valid
+from any address, because CI runners rarely have a fixed egress IP. If every run comes from an address
+on your API whitelist, set `whitelist_only_tokens = true` (`TRANSIP_WHITELIST_ONLY_TOKENS=1`) so a
+leaked token can't be used from anywhere else.
 
 See the [provider documentation](docs/index.md) for every option.
 
 ## Migrating from aequitas/transip
-
-> This guide grows with every resource. It is a stub until `v0.2.0`.
 
 Resource and attribute names follow `aequitas/transip` wherever that is sensible, so for most
 configurations migration means changing `source`:
@@ -103,8 +103,15 @@ terraform state replace-provider registry.terraform.io/aequitas/transip registry
 terraform plan
 ```
 
-`replace-provider` writes a state backup first. The plan should show no changes. If it shows a
-replacement, stop and open an issue.
+`replace-provider` writes a state backup first. The plan must not replace or destroy anything. It
+may show in-place updates of `transip_vps` that only record this provider's defaults
+(`allow_replace = false`, `cancellation_time = "immediately"`) in state; applying them changes nothing at TransIP
+unless your configuration also changes something. If the plan shows a replacement, stop and open an
+issue.
+
+Before you apply, check every `transip_domain`: **destroying one no longer cancels the domain**
+(see the table below), so a configuration that relied on `terraform destroy` to cancel domains needs
+`cancel_on_destroy = true`.
 
 Known differences so far:
 
@@ -122,17 +129,48 @@ Known differences so far:
 | `transip_sshkey` | Same arguments and import ID. `description` changes in place (aequitas replaced the key). Whitespace around `key`, such as the newline `file()` keeps, no longer causes a diff. A key deleted outside Terraform is planned for re-creation instead of failing the refresh. `creation_date` uses the API format `YYYY-MM-DD hh:mm:ss`. |
 | `transip_domain` | **Destroy no longer cancels the domain.** aequitas cancelled it immediately; this provider only removes it from state unless `cancel_on_destroy = true`, and then cancels at the end of the contract term. Same `name` argument and import ID. New in-place `tags` and `is_transfer_locked`, and the read-only attributes of the aequitas `transip_domain` data source (`authcode`, dates, `cancellation_status`, ...), except `nameservers`: read those with `data.transip_domain`. Planning a registration checks availability first and fails for a domain that is taken or already in your account. |
 
-For resources, the guide will cover `moved` blocks across providers (Terraform 1.8+) and `import`
-blocks.
+### Migrating some resources at a time
+
+`replace-provider` moves every resource at once. To move resources one by one, keep both providers
+for a while, under different local names, and use `moved` blocks (Terraform 1.8+). The resource must
+get a new address, because Terraform does not allow a `moved` block from an address to itself:
+
+```terraform
+terraform {
+  required_providers {
+    aequitas = { source = "aequitas/transip" }
+    transip  = { source = "spinehq/transip" }
+  }
+}
+
+# Was: resource "transip_vps" "web" { provider = aequitas ... }
+resource "transip_vps" "web_1" {
+  product_name     = "vps-bladevps-x4"
+  operating_system = "WindowsServer2025Standard"
+}
+
+moved {
+  from = transip_vps.web
+  to   = transip_vps.web_1
+}
+```
+
+`transip_vps`, `transip_vps_firewall`, `transip_dns_record`, `transip_sshkey` and `transip_domain`
+accept these moves. The provider keeps the attributes both providers share and reads the rest on the
+next refresh. The `aequitas/transip` provider must still be installed while its resources are in
+state.
+
+You can also remove a resource from state with a `removed` block (Terraform 1.7+) or
+`terraform state rm`, and adopt it with an `import` block, using the same import IDs as aequitas.
 
 ## Roadmap
 
 - **v0.1.x:** VPS, VPS firewall, DNS records, SSH keys, domains, and the matching data sources.
-- **Next:** VPS snapshots (`transip_vps_snapshot`, a snapshots data source, and `source_snapshot` on
-  `transip_vps` to build new VPSes from a golden image such as a sysprepped Windows snapshot), and
-  plan-time checks that reject cloud-init-only arguments for operating systems without cloud-init.
-- **Then:** parity with `aequitas/transip` (DNSSEC, nameservers, private networks, OpenStack) and `moved`
-  block support for migration, followed by block storage, HA-IP, reverse DNS and VPS addons.
+- **v0.2.x (release pending):** VPS snapshots (`transip_vps_snapshot`, `transip_vps_snapshots`, and
+  `source_snapshot` on `transip_vps` to build new VPSes from a golden image such as a sysprepped
+  Windows snapshot), plan-time install checks, and `moved` blocks from `aequitas/transip`.
+- **Then:** parity with `aequitas/transip` (DNSSEC, nameservers, private networks, OpenStack),
+  followed by block storage, HA-IP, reverse DNS and VPS addons.
 
 ## Development
 

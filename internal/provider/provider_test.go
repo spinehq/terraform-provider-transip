@@ -41,12 +41,13 @@ func env(m map[string]string) func(string) string {
 
 func TestResolveConfig(t *testing.T) {
 	null := TransipProviderModel{
-		AccountName: types.StringNull(),
-		PrivateKey:  types.StringNull(),
-		AccessToken: types.StringNull(),
-		ReadOnly:    types.BoolNull(),
-		TestMode:    types.BoolNull(),
-		Demo:        types.BoolNull(),
+		AccountName:         types.StringNull(),
+		PrivateKey:          types.StringNull(),
+		AccessToken:         types.StringNull(),
+		ReadOnly:            types.BoolNull(),
+		WhitelistOnlyTokens: types.BoolNull(),
+		TestMode:            types.BoolNull(),
+		Demo:                types.BoolNull(),
 	}
 	with := func(f func(*TransipProviderModel)) TransipProviderModel {
 		m := null
@@ -75,6 +76,19 @@ func TestResolveConfig(t *testing.T) {
 			model: null,
 			env:   map[string]string{EnvAccountName: "acme", EnvPrivateKey: "KEY", EnvTestMode: "true"},
 			want:  client.Config{AccountName: "acme", PrivateKey: "KEY", TestMode: true},
+		},
+		"whitelist only from env": {
+			model: null,
+			env:   map[string]string{EnvAccountName: "acme", EnvPrivateKey: "KEY", EnvWhitelistOnlyTokens: "1"},
+			want:  client.Config{AccountName: "acme", PrivateKey: "KEY", WhitelistOnly: true},
+		},
+		"whitelist only from config": {
+			model: with(func(m *TransipProviderModel) {
+				m.AccountName, m.PrivateKey = types.StringValue("acme"), types.StringValue("KEY")
+				m.WhitelistOnlyTokens = types.BoolValue(true)
+			}),
+			env:  map[string]string{EnvWhitelistOnlyTokens: "0"},
+			want: client.Config{AccountName: "acme", PrivateKey: "KEY", WhitelistOnly: true},
 		},
 		"config wins over env": {
 			model: with(func(m *TransipProviderModel) {

@@ -52,12 +52,15 @@ type authResponse struct {
 // the same label. We also never share tokens through an on-disk cache, which
 // is what made concurrent runs collide in the aequitas provider.
 type tokenRequester struct {
-	baseURL    string
-	login      string
-	key        *rsa.PrivateKey
-	readOnly   bool
-	lifetime   time.Duration
-	httpClient *http.Client
+	baseURL  string
+	login    string
+	key      *rsa.PrivateKey
+	readOnly bool
+	// whitelistOnly asks for tokens that only work from the IP addresses
+	// on the account's API whitelist (global_key = false).
+	whitelistOnly bool
+	lifetime      time.Duration
+	httpClient    *http.Client
 }
 
 // parsePrivateKey accepts a PEM encoded RSA key in PKCS#8 ("BEGIN PRIVATE
@@ -129,9 +132,10 @@ func (r *tokenRequester) request() (jwt.Token, error) {
 		Label:          label,
 		ReadOnly:       r.readOnly,
 		ExpirationTime: fmt.Sprintf("%d seconds", int64(r.lifetime.Seconds())),
-		// Tokens are not bound to the IP we request them from: CI runners
-		// and NAT gateways often egress from more than one address.
-		GlobalKey: true,
+		// By default tokens work from any IP address, because CI runners
+		// and NAT gateways often egress from more than one address. With
+		// whitelistOnly the token is limited to the account's whitelist.
+		GlobalKey: !r.whitelistOnly,
 	})
 	if err != nil {
 		return jwt.Token{}, fmt.Errorf("could not encode token request: %w", err)

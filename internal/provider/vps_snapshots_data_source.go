@@ -103,6 +103,7 @@ func (d *VpsSnapshotsDataSource) Read(ctx context.Context, req datasource.ReadRe
 		m.ID = types.StringValue(vpsName + "/" + m.Description.ValueString())
 	}
 	m.Names, m.Snapshots = []string{}, []vpsSnapshotEntity{}
+	osNames := newOSNamer(d.data.Client)
 	for _, s := range all {
 		if filter && s.Description != m.Description.ValueString() {
 			continue
@@ -110,7 +111,7 @@ func (d *VpsSnapshotsDataSource) Read(ctx context.Context, req datasource.ReadRe
 		m.Names = append(m.Names, s.Name)
 		m.Snapshots = append(m.Snapshots, vpsSnapshotEntity{
 			Name: s.Name, Description: s.Description, Status: string(s.Status),
-			DateTimeCreate: s.DateTimeCreate, DiskSize: s.DiskSize, OperatingSystem: s.OperatingSystem,
+			DateTimeCreate: s.DateTimeCreate, DiskSize: s.DiskSize, OperatingSystem: osNames.name(ctx, s.OperatingSystem),
 		})
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
