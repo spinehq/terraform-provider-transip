@@ -60,3 +60,14 @@ func TestOSNamerSame(t *testing.T) {
 		}
 	}
 }
+
+func TestOSNamerSameRejectsConfiguredLabel(t *testing.T) {
+	n := &osNamer{fetched: true, list: []orderableOS{{Name: "ubuntu-24.04", Description: "Ubuntu 24.04 LTS"}}}
+	if n.same(context.Background(), "Ubuntu 24.04 LTS", "Ubuntu 24.04") {
+		t.Error("a configured label must not pass: the order would be placed with it")
+	}
+	n = &osNamer{fetched: true} // list unavailable: compact comparison decides
+	if !n.same(context.Background(), "Ubuntu 24.04 LTS", "ubuntu-24.04") {
+		t.Error("expected a compact match without the list")
+	}
+}

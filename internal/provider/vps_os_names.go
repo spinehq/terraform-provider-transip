@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -132,9 +133,17 @@ func (n *osNamer) resolve(ctx context.Context, reported string, prior types.Stri
 // same reports whether reported names the install name name. Unlike
 // resolve, it does not fall back to the prior value: a value it cannot map
 // counts as a different operating system, which is what a validation needs.
+//
+// name must be an install name: with the orderable list available, a
+// configured label such as "Ubuntu 24.04" does not count, because the order
+// would be placed with it. Without the list, compactOS decides.
 func (n *osNamer) same(ctx context.Context, reported, name string) bool {
-	if reported == name || compactOS(reported) == compactOS(name) {
-		return true
+	list := n.orderable(ctx)
+	if len(list) == 0 {
+		return reported == name || compactOS(reported) == compactOS(name)
 	}
-	return matchOS(reported, n.orderable(ctx)) == name
+	if !slices.ContainsFunc(list, func(o orderableOS) bool { return o.Name == name }) {
+		return false
+	}
+	return reported == name || matchOS(reported, list) == name
 }
