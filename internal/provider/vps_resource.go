@@ -125,7 +125,8 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 	keepInt := []planmodifier.Int64{int64planmodifier.UseStateForUnknown()}
 	keepBool := []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}
 	keepList := []planmodifier.List{listplanmodifier.UseStateForUnknown()}
-	installOnly := " Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`."
+	installOnly := " Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`. " +
+		"Removing it from the configuration only updates state."
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Orders and manages a TransIP VPS.\n\n" +
@@ -323,8 +324,17 @@ func (r *VpsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 		if p == nil || s == nil || p.IsUnknown() {
 			continue
 		}
-		if s.IsNull() && slices.Contains(vpsInstallOnlyAttributes, attrName) && !installedHere {
-			continue
+		if slices.Contains(vpsInstallOnlyAttributes, attrName) {
+			if s.IsNull() && !installedHere {
+				continue // adopted after an import
+			}
+			if p.IsNull() {
+				// Removing an install argument from the configuration
+				// changes nothing on the server, so it updates state in
+				// place. This also keeps a VPS moved from aequitas, whose
+				// state carries install_flavour, from needing a new VPS.
+				continue
+			}
 		}
 		if !p.Equal(s) {
 			changed = append(changed, attrName)
