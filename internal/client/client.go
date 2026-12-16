@@ -39,8 +39,11 @@ type Config struct {
 	PrivateKey  string
 	AccessToken string
 	ReadOnly    bool
-	TestMode    bool
-	Demo        bool
+	// WhitelistOnly requests tokens that only work from the IP addresses
+	// on the account's API whitelist. Only used with PrivateKey.
+	WhitelistOnly bool
+	TestMode      bool
+	Demo          bool
 
 	// URL overrides the API base URL. Used by tests.
 	URL string
@@ -108,12 +111,13 @@ func New(cfg Config) (repository.Client, error) {
 		return &refreshingClient{
 			cfg: cfg,
 			requester: &tokenRequester{
-				baseURL:    cfg.URL,
-				login:      cfg.AccountName,
-				key:        key,
-				readOnly:   cfg.ReadOnly,
-				lifetime:   lifetime,
-				httpClient: cfg.HTTPClient,
+				baseURL:       cfg.URL,
+				login:         cfg.AccountName,
+				key:           key,
+				readOnly:      cfg.ReadOnly,
+				whitelistOnly: cfg.WhitelistOnly,
+				lifetime:      lifetime,
+				httpClient:    cfg.HTTPClient,
 			},
 			mode: mode,
 		}, nil

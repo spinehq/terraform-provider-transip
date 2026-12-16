@@ -28,8 +28,10 @@ const (
 	EnvPrivateKey  = "TRANSIP_PRIVATE_KEY"
 	EnvAccessToken = "TRANSIP_ACCESS_TOKEN"
 	EnvReadOnly    = "TRANSIP_READ_ONLY"
-	EnvTestMode    = "TRANSIP_TEST_MODE"
-	EnvDemo        = "TRANSIP_DEMO"
+	// EnvWhitelistOnlyTokens sets whitelist_only_tokens.
+	EnvWhitelistOnlyTokens = "TRANSIP_WHITELIST_ONLY_TOKENS"
+	EnvTestMode            = "TRANSIP_TEST_MODE"
+	EnvDemo                = "TRANSIP_DEMO"
 )
 
 var _ provider.Provider = &TransipProvider{}
@@ -46,12 +48,13 @@ type TransipProvider struct {
 
 // TransipProviderModel is the provider configuration.
 type TransipProviderModel struct {
-	AccountName types.String `tfsdk:"account_name"`
-	PrivateKey  types.String `tfsdk:"private_key"`
-	AccessToken types.String `tfsdk:"access_token"`
-	ReadOnly    types.Bool   `tfsdk:"read_only"`
-	TestMode    types.Bool   `tfsdk:"test_mode"`
-	Demo        types.Bool   `tfsdk:"demo"`
+	AccountName         types.String `tfsdk:"account_name"`
+	PrivateKey          types.String `tfsdk:"private_key"`
+	AccessToken         types.String `tfsdk:"access_token"`
+	ReadOnly            types.Bool   `tfsdk:"read_only"`
+	WhitelistOnlyTokens types.Bool   `tfsdk:"whitelist_only_tokens"`
+	TestMode            types.Bool   `tfsdk:"test_mode"`
+	Demo                types.Bool   `tfsdk:"demo"`
 }
 
 // ProviderData is handed to every resource and data source.
@@ -102,6 +105,14 @@ func (p *TransipProvider) Schema(_ context.Context, _ provider.SchemaRequest, re
 					"Can also be set with `" + EnvReadOnly + "=1`.",
 				Optional: true,
 			},
+			"whitelist_only_tokens": schema.BoolAttribute{
+				MarkdownDescription: "Request tokens that only work from the IP addresses on the account's API whitelist. " +
+					"By default the provider requests tokens that work from any IP address, because CI runners and NAT gateways " +
+					"often use more than one. Turn this on when every run comes from a whitelisted address. " +
+					"Has no effect with `access_token`, whose scope is fixed when it is created. Defaults to `false`. " +
+					"Can also be set with `" + EnvWhitelistOnlyTokens + "=1`.",
+				Optional: true,
+			},
 			"test_mode": schema.BoolAttribute{
 				MarkdownDescription: "Use TransIP API test mode: requests are validated but never executed. Defaults to `false`. " +
 					"Can also be set with `" + EnvTestMode + "=1`.",
@@ -147,12 +158,13 @@ func resolveConfig(data TransipProviderModel, getenv func(string) string) (clien
 	var diags diag.Diagnostics
 
 	unknown := map[string]bool{
-		"account_name": data.AccountName.IsUnknown(),
-		"private_key":  data.PrivateKey.IsUnknown(),
-		"access_token": data.AccessToken.IsUnknown(),
-		"read_only":    data.ReadOnly.IsUnknown(),
-		"test_mode":    data.TestMode.IsUnknown(),
-		"demo":         data.Demo.IsUnknown(),
+		"account_name":          data.AccountName.IsUnknown(),
+		"private_key":           data.PrivateKey.IsUnknown(),
+		"access_token":          data.AccessToken.IsUnknown(),
+		"read_only":             data.ReadOnly.IsUnknown(),
+		"whitelist_only_tokens": data.WhitelistOnlyTokens.IsUnknown(),
+		"test_mode":             data.TestMode.IsUnknown(),
+		"demo":                  data.Demo.IsUnknown(),
 	}
 	for attr, isUnknown := range unknown {
 		if isUnknown {
@@ -188,12 +200,13 @@ func resolveConfig(data TransipProviderModel, getenv func(string) string) (clien
 	}
 
 	cfg := client.Config{
-		AccountName: str(data.AccountName, EnvAccountName),
-		PrivateKey:  str(data.PrivateKey, EnvPrivateKey),
-		AccessToken: str(data.AccessToken, EnvAccessToken),
-		ReadOnly:    boolean(data.ReadOnly, EnvReadOnly, "read_only"),
-		TestMode:    boolean(data.TestMode, EnvTestMode, "test_mode"),
-		Demo:        boolean(data.Demo, EnvDemo, "demo"),
+		AccountName:   str(data.AccountName, EnvAccountName),
+		PrivateKey:    str(data.PrivateKey, EnvPrivateKey),
+		AccessToken:   str(data.AccessToken, EnvAccessToken),
+		ReadOnly:      boolean(data.ReadOnly, EnvReadOnly, "read_only"),
+		WhitelistOnly: boolean(data.WhitelistOnlyTokens, EnvWhitelistOnlyTokens, "whitelist_only_tokens"),
+		TestMode:      boolean(data.TestMode, EnvTestMode, "test_mode"),
+		Demo:          boolean(data.Demo, EnvDemo, "demo"),
 	}
 
 	switch {

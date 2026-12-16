@@ -71,8 +71,10 @@ TransIP API test mode, where changes are validated but never executed.
 
 With a key pair, the provider requests a one-hour token labelled
 `terraform-spinehq-<timestamp>-<random>` and refreshes it before it expires. Generate the key pair in
-the TransIP control panel under *Account > API*. If you whitelist IP addresses there, the provider still
-requests tokens that are valid from any address, because CI runners rarely have a fixed egress IP.
+the TransIP control panel under *Account > API*. By default the provider requests tokens that are valid
+from any address, because CI runners rarely have a fixed egress IP. If every run comes from an address
+on your API whitelist, set `whitelist_only_tokens = true` (`TRANSIP_WHITELIST_ONLY_TOKENS=1`) so a
+leaked token can't be used from anywhere else.
 
 See the [provider documentation](docs/index.md) for every option.
 
