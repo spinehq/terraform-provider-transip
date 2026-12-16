@@ -105,7 +105,7 @@ func TestVps_sourceSnapshotPlanErrors(t *testing.T) {
 	cases := []struct {
 		name, config, want string
 	}{
-		{"os mismatch", goldenVpsConfig("ubuntu-24.04", "snap-gold", ""), `contains\s+Windows\s+Server\s+2025\s+Standard,\s+but\s+the\s+VPS\s+would\s+be\s+ordered\s+with\s+ubuntu-24.04.\s+Set\s+operating_system\s+=\s+"WindowsServer2025Standard"`},
+		{"os mismatch", goldenVpsConfig("ubuntu-24.04", "snap-gold", ""), `contains\s+Windows\s+Server\s+2025\s+Standard,\s+but\s+the\s+VPS\s+would\s+be\s+ordered\s+with\s+ubuntu-24\.04\.\s+Set\s+operating_system\s+=\s+"WindowsServer2025Standard"`},
 		{"missing", goldenVpsConfig("WindowsServer2025Standard", "nope", ""), `Source snapshot not found`},
 		{"not active", goldenVpsConfig("WindowsServer2025Standard", "snap-busy", ""), `Source snapshot not active`},
 		{"install args", goldenVpsConfig("WindowsServer2025Standard", "snap-gold", `  hostname = "web01"

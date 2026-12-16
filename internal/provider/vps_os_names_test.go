@@ -45,3 +45,18 @@ func TestOSNamer(t *testing.T) {
 		})
 	}
 }
+
+func TestOSNamerSame(t *testing.T) {
+	n := &osNamer{fetched: true, list: []orderableOS{{Name: "ubuntu-24.04", Description: "Ubuntu 24.04 LTS"}}}
+	ctx := context.Background()
+	for reported, want := range map[string]bool{
+		"ubuntu-24.04":     true,
+		"Ubuntu 24.04 LTS": true,
+		"Ubuntu 18.04 LTS": false, // unmappable is not proof of the same OS
+		"Debian 13":        false,
+	} {
+		if got := n.same(ctx, reported, "ubuntu-24.04"); got != want {
+			t.Errorf("same(%q, ubuntu-24.04) = %v, want %v", reported, got, want)
+		}
+	}
+}
