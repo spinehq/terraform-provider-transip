@@ -5,21 +5,14 @@
 
 ### Added
 
-* products, availability zones, vps_list, domain, domains and sshkey data sources ([9a048f8](https://github.com/spinehq/terraform-provider-transip/commit/9a048f8c9df16a404b2cd6402bcb070cbe6e2094))
 * products, availability zones, vpss, domain, domains and sshkey data sources ([cef3bd3](https://github.com/spinehq/terraform-provider-transip/commit/cef3bd31709da68a04a739de5e4551ed77727c6e))
-* provider skeleton, transip_vps data source and release pipeline ([d54920c](https://github.com/spinehq/terraform-provider-transip/commit/d54920cec82e8401fc2388dd81ca948394043932))
 * provider skeleton, transip_vps data source and release pipeline ([90abf8b](https://github.com/spinehq/terraform-provider-transip/commit/90abf8b367eec69314c16fed5226207babd2df3b))
 * rename the transip_vpss data source to transip_vps_list ([73ec872](https://github.com/spinehq/terraform-provider-transip/commit/73ec8723d6b8450917a9b81ac36538b9cbb13572))
-* transip_dns_record resource with in-place updates ([f7a2710](https://github.com/spinehq/terraform-provider-transip/commit/f7a27104742675e2d8d9815089af2130430fb962))
 * transip_dns_record resource with in-place updates ([ab5298f](https://github.com/spinehq/terraform-provider-transip/commit/ab5298fede4ad693b9ff3e89c36cf0b331f2957a))
-* transip_domain resource that keeps the domain on destroy ([1b03eb8](https://github.com/spinehq/terraform-provider-transip/commit/1b03eb89d241742459bf75cd439e1fdd9f809fb1))
 * transip_domain resource that keeps the domain on destroy ([c6a6cdb](https://github.com/spinehq/terraform-provider-transip/commit/c6a6cdb15bb41e471f37572c07df17fe8042dd61))
-* transip_sshkey resource with in-place description ([546d700](https://github.com/spinehq/terraform-provider-transip/commit/546d7005b93da7410d46f17d9e937703688102c1))
 * transip_sshkey resource with in-place description ([8f9bc8e](https://github.com/spinehq/terraform-provider-transip/commit/8f9bc8e151ff52fc48434f1b0b452da9386b76f5))
-* transip_vps resource with in-place updates and upgrade-only products ([085f602](https://github.com/spinehq/terraform-provider-transip/commit/085f6022ed684a039dbd05639546a7eca4667a1a))
 * transip_vps resource with in-place updates and upgrade-only products ([cea9027](https://github.com/spinehq/terraform-provider-transip/commit/cea9027ac065818d036667f1ce8b769c42caf254))
 * transip_vps_firewall resource with in-place updates ([75f13b6](https://github.com/spinehq/terraform-provider-transip/commit/75f13b6741835d41b3ef4e63c26383dfaa0ca711))
-* transip_vps_firewall resource, shared helpers, release-please ([3bcc4f3](https://github.com/spinehq/terraform-provider-transip/commit/3bcc4f3919dac1fe5321c5c370e674ad7fb9c577))
 
 
 ### Fixed
