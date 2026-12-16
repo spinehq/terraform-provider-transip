@@ -129,6 +129,12 @@ A maintainer reviews every pull request. CI must be green before merge. `main` o
 commits, so keep each commit meaningful; you don't need to squash, but do clean up "fix typo" commits
 before review if you can.
 
+**For maintainers merging a pull request:** release-please also reads the merge commit's body, and
+GitHub fills that body with the pull request title, so every `feat:` or `fix:` would appear twice in
+the changelog. When you merge, replace the commit message (title `Merge pull request #N`, body
+`See the individual commits.`), or merge through the API with `commit_title` and `commit_message`
+set the same way.
+
 ### Commit messages
 
 Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org).
