@@ -199,7 +199,12 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 			},
 			"install_flavour": schema.StringAttribute{
 				MarkdownDescription: "How the operating system is installed: `installer`, `preinstallable` or `cloudinit`. " +
-					"Defaults to the operating system's default." + installOnly,
+					"Defaults to the operating system's default. For a new VPS the plan fails when the operating system does " +
+					"not offer the flavour, or when an install argument is set that the flavour does not use: `username` " +
+					"and `ssh_keys` need `cloudinit`, `hostname` needs `preinstallable` or `cloudinit`, and `install_text` " +
+					"needs `installer` or `cloudinit`. Operating systems that TransIP reports with an empty list of install " +
+					"fields, such as plain Windows Server, take none of them. When this is not set and the operating system offers several " +
+					"flavours, TransIP picks one and only that last check applies." + installOnly,
 				Optional:   true,
 				Validators: []validator.String{stringvalidator.OneOf("installer", "preinstallable", "cloudinit")},
 			},
@@ -290,6 +295,7 @@ func (r *VpsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 	if req.State.Raw.IsNull() {
 		r.checkProductExists(ctx, plan.ProductName, &resp.Diagnostics)
 		r.checkSourceSnapshot(ctx, &plan, &resp.Diagnostics)
+		r.checkInstall(ctx, &plan, &resp.Diagnostics)
 		return
 	}
 
