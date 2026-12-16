@@ -113,6 +113,14 @@ func (n *osNamer) resolve(ctx context.Context, reported string, prior types.Stri
 	}
 	p := prior.ValueString()
 	if reported == p || compactOS(reported) == compactOS(p) {
+		// Install names never contain spaces. A prior value that does is
+		// a label, for example from aequitas state after
+		// `terraform state replace-provider`, so map it to the name.
+		if strings.Contains(p, " ") {
+			if name := matchOS(p, n.orderable(ctx)); name != "" {
+				return name
+			}
+		}
 		return p
 	}
 	if name := matchOS(reported, n.orderable(ctx)); name != "" {

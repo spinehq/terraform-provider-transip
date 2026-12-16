@@ -30,6 +30,7 @@ func TestOSNamer(t *testing.T) {
 		{"reinstall outside Terraform shows", "Debian 13", types.StringValue("ubuntu-24.04"), false, "debian-13"},
 		{"unmappable value keeps the prior", "Ubuntu 18.04 LTS", types.StringValue("ubuntu-18.04"), false, "ubuntu-18.04"},
 		{"unknown other OS keeps the prior", "Something New", types.StringValue("ubuntu-24.04"), false, "ubuntu-24.04"},
+		{"label in prior state becomes the name", "Ubuntu 24.04 LTS", types.StringValue("Ubuntu 24.04 LTS"), false, "ubuntu-24.04"},
 		{"name passes through", "debian-13", types.StringValue("debian-13"), false, "debian-13"},
 	}
 	for _, tt := range tests {
