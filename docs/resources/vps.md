@@ -86,7 +86,7 @@ resource "transip_vps" "app" {
 
 ### Required
 
-- `operating_system` (String) The operating system to install, for example `ubuntu-24.04`. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`.
+- `operating_system` (String) The operating system to install, for example `ubuntu-24.04`. TransIP reports existing VPSes by a display label such as `Ubuntu 24.04 LTS`; the provider maps it back to the install name, so state keeps the value you configured. Only used when the VPS is installed: changing it needs a new VPS, so it requires `allow_replace = true`.
 - `product_name` (String) The VPS product, for example `vps-bladevps-x4`. See the `transip_products` data source. Changing it to a product TransIP lists as an upgrade for this VPS upgrades it in place (billable, one-way). Any other change fails at plan time.
 
 ### Optional

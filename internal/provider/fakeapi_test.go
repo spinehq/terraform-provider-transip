@@ -184,7 +184,25 @@ func (f *fakeAPI) vpsObject(name string) *vps.Vps {
 		v.Status = vps.VpsStatusRunning
 		v.IsLocked = false
 	}
-	return v
+	c := *v
+	c.OperatingSystem = osLabel(c.OperatingSystem)
+	return &c
+}
+
+// fakeOSLabels maps install names to the display labels the live API
+// reports for existing VPSes and snapshots.
+var fakeOSLabels = map[string]string{
+	"ubuntu-24.04":              "Ubuntu 24.04 LTS",
+	"debian-13":                 "Debian 13",
+	"WindowsServer2025Standard": "Windows Server 2025 Standard",
+}
+
+// osLabel returns the label the live API reports for an install name.
+func osLabel(name string) string {
+	if l, ok := fakeOSLabels[name]; ok {
+		return l
+	}
+	return name
 }
 
 // serveVps handles the endpoints transip_vps uses. It returns false for
@@ -195,9 +213,9 @@ func (f *fakeAPI) serveVps(w http.ResponseWriter, r *http.Request, parts []strin
 		// Shaped like the live API: plain Windows reports installFields [],
 		// the others leave it out.
 		writeJSON(w, http.StatusOK, map[string]any{"operatingSystems": []map[string]any{
-			{"name": "ubuntu-24.04", "installFlavours": []string{"installer", "cloudinit"}},
-			{"name": "debian-13", "installFlavours": []string{"installer", "preinstallable", "cloudinit"}},
-			{"name": "WindowsServer2025Standard", "installFlavours": []string{"preinstallable"}, "installFields": []string{}},
+			{"name": "ubuntu-24.04", "description": "Ubuntu 24.04 LTS", "installFlavours": []string{"installer", "cloudinit"}},
+			{"name": "debian-13", "description": "Debian 13", "installFlavours": []string{"installer", "preinstallable", "cloudinit"}},
+			{"name": "WindowsServer2025Standard", "description": "Windows Server 2025 Standard", "installFlavours": []string{"preinstallable"}, "installFields": []string{}},
 		}})
 
 	case len(parts) == 1 && parts[0] == "products":

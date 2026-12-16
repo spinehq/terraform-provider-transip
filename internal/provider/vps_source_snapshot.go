@@ -99,11 +99,16 @@ func (r *VpsResource) checkSourceSnapshot(ctx context.Context, plan *vpsModel, d
 				"active.", src.SnapshotName, src.VpsName, s.Status))
 		return
 	}
-	if os := plan.OperatingSystem; !os.IsUnknown() && s.OperatingSystem != "" && os.ValueString() != s.OperatingSystem {
-		diags.AddAttributeError(path.Root("operating_system"), "operating_system does not match the source snapshot",
-			fmt.Sprintf("Snapshot %q of VPS %q contains %s, but the VPS would be ordered with %s. Set "+
-				"operating_system = %q, so TransIP bills and licenses the operating system that will run.",
-				src.SnapshotName, src.VpsName, s.OperatingSystem, os.ValueString(), s.OperatingSystem))
+	// The snapshot can report a display label (Ubuntu 24.04 LTS) where the
+	// order needs the install name (ubuntu-24.04), so compare both as the
+	// same operating system.
+	if os := plan.OperatingSystem; !os.IsUnknown() && s.OperatingSystem != "" {
+		if want := newOSNamer(r.data.Client).resolve(ctx, s.OperatingSystem, os); want != os.ValueString() {
+			diags.AddAttributeError(path.Root("operating_system"), "operating_system does not match the source snapshot",
+				fmt.Sprintf("Snapshot %q of VPS %q contains %s, but the VPS would be ordered with %s. Set "+
+					"operating_system = %q, so TransIP bills and licenses the operating system that will run.",
+					src.SnapshotName, src.VpsName, s.OperatingSystem, os.ValueString(), want))
+		}
 	}
 }
 

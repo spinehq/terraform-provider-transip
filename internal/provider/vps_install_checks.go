@@ -12,10 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
-	"github.com/transip/gotransip/v6/rest"
 	"github.com/transip/gotransip/v6/vps"
-
-	"github.com/spinehq/terraform-provider-transip/internal/retry"
 )
 
 // orderableOSVps is the VPS name TransIP's own clients use to list the
@@ -25,7 +22,9 @@ const orderableOSVps = "placeholder"
 // orderableOS is an operating system as GET /vps/{name}/operating-systems
 // returns it. gotransip has no field for installFields yet.
 type orderableOS struct {
-	Name            string               `json:"name"`
+	Name string `json:"name"`
+	// Description is the display label, such as "Ubuntu 24.04 LTS".
+	Description     string               `json:"description"`
 	InstallFlavours []vps.InstallFlavour `json:"installFlavours"`
 	// InstallFields lists the install arguments the operating system takes.
 	// nil when TransIP leaves it out. TransIP returns an empty list for plain
@@ -62,13 +61,7 @@ func (r *VpsResource) checkInstall(ctx context.Context, plan *vpsModel, diags *d
 	if !plan.SourceSnapshot.IsNull() || plan.OperatingSystem.IsUnknown() || plan.InstallFlavour.IsUnknown() {
 		return
 	}
-	var resp struct {
-		OperatingSystems []orderableOS `json:"operatingSystems"`
-	}
-	err := retry.Do(ctx, func() error {
-		return r.data.Client.Get(rest.Request{Endpoint: "/vps/" + orderableOSVps + "/operating-systems"}, &resp)
-	})
-	all := resp.OperatingSystems
+	all, err := listOrderableOS(ctx, r.data.Client)
 	if err != nil {
 		diags.AddAttributeError(path.Root("operating_system"), "Unable to list TransIP operating systems", err.Error())
 		return

@@ -165,8 +165,10 @@ func (r *VpsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp
 				Required: true,
 			},
 			"operating_system": schema.StringAttribute{
-				MarkdownDescription: "The operating system to install, for example `ubuntu-24.04`." + installOnly,
-				Required:            true,
+				MarkdownDescription: "The operating system to install, for example `ubuntu-24.04`. TransIP reports existing VPSes by a display " +
+					"label such as `Ubuntu 24.04 LTS`; the provider maps it back to the install name, so state keeps the value you " +
+					"configured." + installOnly,
+				Required: true,
 			},
 			"availability_zone": schema.StringAttribute{
 				MarkdownDescription: "The availability zone, for example `ams0` or `rtm0`. Defaults to `ams0`." + installOnly,
@@ -713,7 +715,7 @@ func (r *VpsResource) refresh(ctx context.Context, name string, m *vpsModel) (di
 	m.UUID = types.StringValue(v.UUID)
 	m.Description = types.StringValue(v.Description)
 	m.ProductName = types.StringValue(v.ProductName)
-	m.OperatingSystem = types.StringValue(v.OperatingSystem)
+	m.OperatingSystem = types.StringValue(newOSNamer(r.data.Client).resolve(ctx, v.OperatingSystem, m.OperatingSystem))
 	m.AvailabilityZone = types.StringValue(v.AvailabilityZone)
 	m.IsCustomerLocked = types.BoolValue(v.IsCustomerLocked)
 	m.DiskSize = types.Int64Value(v.DiskSize)

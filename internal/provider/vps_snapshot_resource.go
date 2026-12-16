@@ -187,7 +187,7 @@ func (r *VpsSnapshotResource) Create(ctx context.Context, req resource.CreateReq
 
 	// The snapshot exists from here on: record it before waiting, so a
 	// timeout below doesn't leave it outside state.
-	setSnapshot(&plan, vpsName, snap)
+	setSnapshot(ctx, newOSNamer(r.data.Client), &plan, vpsName, snap)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -224,7 +224,7 @@ func (r *VpsSnapshotResource) Create(ctx context.Context, req resource.CreateReq
 		resp.Diagnostics.AddError("Unable to read the new snapshot", fmt.Sprintf("Snapshot %q of VPS %q was created, "+
 			"but reading it failed: %s", snap.Name, vpsName, err))
 	}
-	setSnapshot(&plan, vpsName, snap)
+	setSnapshot(ctx, newOSNamer(r.data.Client), &plan, vpsName, snap)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -258,7 +258,7 @@ func (r *VpsSnapshotResource) Read(ctx context.Context, req resource.ReadRequest
 		// After an import: start_vps only mattered at creation.
 		state.StartVps = types.BoolValue(true)
 	}
-	setSnapshot(&state, vpsName, s)
+	setSnapshot(ctx, newOSNamer(r.data.Client), &state, vpsName, s)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -342,7 +342,7 @@ func listSnapshots(ctx context.Context, repo vps.Repository, vpsName string) ([]
 	return all, err
 }
 
-func setSnapshot(m *vpsSnapshotModel, vpsName string, s vps.Snapshot) {
+func setSnapshot(ctx context.Context, n *osNamer, m *vpsSnapshotModel, vpsName string, s vps.Snapshot) {
 	m.ID = types.StringValue(vpsName + "/" + s.Name)
 	m.VpsName = types.StringValue(vpsName)
 	m.Name = types.StringValue(s.Name)
@@ -350,5 +350,5 @@ func setSnapshot(m *vpsSnapshotModel, vpsName string, s vps.Snapshot) {
 	m.Status = types.StringValue(string(s.Status))
 	m.DateTimeCreate = types.StringValue(s.DateTimeCreate)
 	m.DiskSize = types.Int64Value(s.DiskSize)
-	m.OperatingSystem = types.StringValue(s.OperatingSystem)
+	m.OperatingSystem = types.StringValue(n.resolve(ctx, s.OperatingSystem, m.OperatingSystem))
 }
