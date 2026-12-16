@@ -74,3 +74,32 @@ func TestVps_installChecks(t *testing.T) {
 		t.Fatalf("a plan-only test ordered a VPS: %v", api.ordered)
 	}
 }
+
+// A replacement plans the new VPS like a create, so the checks also stop a
+// replacement onto an operating system that can't use the install arguments.
+func TestVps_installChecksOnReplace(t *testing.T) {
+	fastVpsPolling(t)
+	api := newFakeAPI(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactoriesWithURL(api.URL()),
+		Steps: []resource.TestStep{
+			{Config: installConfig("ubuntu-24.04", `
+  install_flavour = "cloudinit"
+  ssh_keys        = ["ssh-ed25519 AAAA"]
+  allow_replace   = true`)},
+			{
+				Config: installConfig("WindowsServer2025Standard", `
+  install_flavour = "cloudinit"
+  ssh_keys        = ["ssh-ed25519 AAAA"]
+  allow_replace   = true`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`WindowsServer2025Standard can be installed with\s+"preinstallable", not\s+"cloudinit"`),
+			},
+		},
+	})
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if len(api.ordered) != 1 {
+		t.Fatalf("expected only the first order, got %d", len(api.ordered))
+	}
+}

@@ -103,8 +103,8 @@ func (r *VpsResource) checkInstall(ctx context.Context, plan *vpsModel, diags *d
 	}
 
 	for _, a := range flavourOnlyArgs {
-		if v := a.value(plan); v.IsNull() {
-			continue
+		if v := a.value(plan); v.IsNull() || v.IsUnknown() {
+			continue // unset, or not known until apply
 		}
 		switch {
 		case fields != nil && len(fields) == 0:
